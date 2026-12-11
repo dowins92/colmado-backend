@@ -3,10 +3,14 @@ import { NestFactory, HttpAdapterHost } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
+import { raw } from 'express';
 import { PrismaClientExceptionFilter } from './prisma/prisma-client-exception.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+
+  // Mensajes de sincronización de los equipos: bytes cifrados, no JSON
+  app.use('/sync', raw({ type: () => true, limit: '200mb' }));
 
   // Enable global validation
   app.useGlobalPipes(new ValidationPipe({
@@ -19,17 +23,17 @@ async function bootstrap() {
   const { httpAdapter } = app.get(HttpAdapterHost);
   app.useGlobalFilters(new PrismaClientExceptionFilter(httpAdapter));
 
-  // Enable CORS for Angular frontend
+  // Panel web (orígenes permitidos en CORS_ORIGINS, separados por comas)
   app.enableCors({
-    origin: ['http://localhost:4200', 'http://colmado.com:4069'],
+    origin: (process.env.CORS_ORIGINS ?? 'http://localhost:4200').split(',').map((o) => o.trim()),
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     credentials: true,
   });
 
   const config = new DocumentBuilder()
-    .setTitle('Colmado API')
-    .setDescription('Sistema Contable para Colmado - API Documentation')
-    .setVersion('1.0')
+    .setTitle('Colmado en la nube')
+    .setDescription('Sincronización por internet de los equipos de cada negocio y consultas para el panel web. KHRONOS DeV.')
+    .setVersion('2.0')
     .addBearerAuth()
     .build();
 

@@ -1,206 +1,99 @@
-# Colmado Back - Sistema Contable Backend
+# Colmado en la nube
 
-Backend API para el Sistema Contable de Colmado, construido con NestJS, Prisma y PostgreSQL/MySQL.
+API de **Colmado** (KHRONOS DeV) construida con NestJS, Prisma y PostgreSQL. Cumple dos funciones:
 
-## 🚀 Características
+1. **Sincroniza por internet** los equipos de cada negocio.
+2. Ofrece **consultas de solo lectura** para el panel web de la dueña.
 
-- **Autenticación JWT** - Sistema de autenticación seguro con tokens JWT
-- **Control de Roles** - Sistema de permisos (OWNER, MANAGER, CASHIER)
-- **Gestión de Productos** - CRUD completo de productos e inventario
-- **Punto de Venta** - Procesamiento de ventas con múltiples monedas
-- **Control de Stock** - Movimientos de inventario entre almacenes y puntos de venta
-- **Gestión de Clientes** - Administración de clientes y deudas
-- **Finanzas** - Reportes diarios, gastos y tasas de cambio
-- **API REST** - Documentación automática con Swagger
-- **CORS Configurado** - Habilitado para el frontend Angular
+## Cómo encaja con las apps
 
-## 📋 Requisitos Previos
+Las apps de Colmado (Android y Windows) **trabajan sin internet**: cada equipo guarda todo el negocio en su
+propia base y, en la Wi‑Fi del local, se sincroniza con los demás.
 
-- Node.js 18+ 
-- npm o yarn
-- PostgreSQL o MySQL
-- Git
+La nube habla **el mismo protocolo** que el «móvil principal» del local:
 
-## 🔧 Instalación
+| Operación | Qué hace |
+|---|---|
+| `hello` | Devuelve el estado del negocio y los cursores. Registra el equipo. |
+| `join` | Registra el equipo y le entrega la copia completa del negocio. |
+| `sync` | Aplica los cambios del equipo y le devuelve los de la nube en un solo viaje. |
+| `wait` | Espera a que haya cambios nuevos, para que lleguen al momento. |
 
-1. Clonar el repositorio:
-```bash
-git clone <URL_DEL_REPOSITORIO>
-cd Colmado-Back
-```
+Cada mensaje va **cifrado** (AES‑256‑GCM) con la clave del negocio, la misma que calculan todos sus equipos.
+Los cambios se mezclan con las mismas reglas que en las apps:
 
-2. Instalar dependencias:
+- **Último cambio gana**: datos maestros.
+- **Solo se añade**: movimientos, líneas, pagos y auditoría.
+- **El estado solo avanza**: documentos.
+
+Así los equipos de locales distintos, o la dueña fuera de la tienda, reciben los cambios por internet. La
+venta sin conexión sigue funcionando igual.
+
+Para usar la nube, cada equipo presenta su **licencia** de Colmado (firma ECDSA). La nube rechaza las
+licencias vencidas, las de otro equipo y las alteradas.
+
+## Puesta en marcha
+
 ```bash
 npm install
-```
-
-3. Configurar variables de entorno:
-```bash
-# Crear archivo .env
-cp .env.example .env
-```
-
-Editar `.env` con tus credenciales:
-```env
-DATABASE_URL="postgresql://usuario:contraseña@localhost:5432/colmado_db"
-JWT_SECRET="tu_secreto_jwt_seguro"
-PORT=3000
-```
-
-4. Configurar la base de datos con Prisma:
-```bash
-# Generar cliente de Prisma
+cp .env.example .env          # y completar DATABASE_URL, JWT_SECRET…
 npx prisma generate
-
-# Ejecutar migraciones
-npx prisma migrate dev
-
-# (Opcional) Sembrar datos iniciales
-npx prisma db seed
-```
-
-## 🏃‍♂️ Ejecutar la Aplicación
-
-```bash
-# Modo desarrollo con hot-reload
+npx prisma migrate deploy     # crea las tablas y la secuencia sync_seq
 npm run start:dev
-
-# Modo producción
-npm run build
-npm run start:prod
 ```
 
-La API estará disponible en `http://localhost:3000`
+La documentación interactiva (Swagger) queda en `http://localhost:3000/api`.
 
-## 📚 Documentación API
+## Endpoints
 
-Una vez la aplicación esté corriendo, visita la documentación interactiva de Swagger:
+### Cuenta de la dueña
+- `POST /auth/register`: crea la cuenta con correo, contraseña y nombre.
+- `POST /auth/login`: devuelve el token (Bearer) para el resto de las peticiones.
+- `GET /auth/me`: la cuenta con la que se entró.
 
-```
-http://localhost:3000/api
-```
+### Negocios (con token)
+- `POST /businesses/link`: enlaza un negocio con la cuenta desde la app de la dueña. Recibe el id del negocio, su clave de sincronización y el código y la licencia del equipo.
+- `GET /businesses`, `GET /businesses/:id`: los negocios de la cuenta y sus equipos.
+- `GET /businesses/:id/locations`: almacenes, áreas de venta y de elaboración.
+- `GET /businesses/:id/products`: productos con su existencia total.
+- `GET /businesses/:id/stock?locationId=`: existencias por producto y ubicación, calculadas con los movimientos.
+- `GET /businesses/:id/sales?from=&to=&locationId=`: ventas del período, con sus pagos.
+- `GET /businesses/:id/summary?from=&to=`: ventas, devoluciones, formas de pago, ventas por área y cajas abiertas.
+- `GET /businesses/:id/cash-sessions?from=&to=`: cajas y cierres, con su arqueo.
 
-## 🔐 Endpoints Principales
+Unidades de las respuestas:
+- importes en **céntimos** de la moneda base;
+- cantidades en **milésimas** de su unidad;
+- fechas en **milisegundos** desde 1970.
 
-### Autenticación
-- `POST /auth/login` - Iniciar sesión y obtener token JWT
-- `GET /auth/profile` - Obtener perfil del usuario autenticado
+### Equipos (sin token, con mensaje cifrado)
+- `POST /sync/:businessId/:op`: el cuerpo es el mensaje cifrado (`application/octet-stream`); `op` es `hello`, `join`, `sync` o `wait`.
 
-### Productos
-- `GET /products` - Listar todos los productos
-- `POST /products` - Crear nuevo producto
-- `GET /products/:id` - Obtener producto por ID
-- `PATCH /products/:id` - Actualizar producto
-- `DELETE /products/:id` - Eliminar producto (soft delete)
-
-### Ventas
-- `POST /sales/bulk` - Procesar venta con múltiples items
-- `GET /sales` - Historial de ventas
-- `GET /sales/:id` - Detalle de venta
-
-### Clientes
-- `GET /customers` - Listar clientes
-- `POST /customers` - Crear cliente
-- `PATCH /customers/:id` - Actualizar cliente
-- `DELETE /customers/:id` - Eliminar cliente
-
-### Stock
-- `POST /stock/entry` - Entrada de inventario
-- `POST /stock/transfer` - Transferencia entre ubicaciones
-- `GET /stock/available` - Stock disponible por producto
-- `GET /stock/movements` - Historial de movimientos
-
-### Finanzas
-- `POST /finance/expense` - Registrar gasto
-- `POST /finance/rate` - Establecer tasa de cambio
-- `GET /finance/daily-summary` - Resumen financiero diario
-
-Ver documentación completa en Swagger: `/api`
-
-## 🗄️ Estructura del Proyecto
+## Estructura
 
 ```
 src/
-├── auth/              # Módulo de autenticación
-├── customers/         # Gestión de clientes
-├── debts/            # Control de deudas
-├── finance/          # Módulo financiero
-├── point-of-sale/    # Puntos de venta
-├── prisma/           # Configuración de Prisma
-├── products/         # Gestión de productos
-├── sales/            # Procesamiento de ventas
-├── stock/            # Control de inventario
-├── users/            # Gestión de usuarios
-├── warehouses/       # Gestión de almacenes
-├── app.module.ts     # Módulo principal
-└── main.ts           # Punto de entrada
+├── auth/         # Cuentas de las dueñas (correo, contraseña, JWT)
+├── businesses/   # Enlace de negocios y consultas para el panel
+├── sync/         # Protocolo de sincronización, reglas de mezcla, cifrado y licencias
+├── prisma/       # Acceso a PostgreSQL
+└── main.ts
 ```
 
-## 🧪 Pruebas
+Modelo de datos (`prisma/schema.prisma`):
+- **Account**: la cuenta de la dueña.
+- **Business**: el negocio, con su clave de sincronización.
+- **Device**: cada equipo, con su licencia y su cursor.
+- **SyncRow**: las filas de cada tabla del negocio, tal como viajan, con su número de cambio.
+
+## Pruebas
 
 ```bash
-# Pruebas unitarias
-npm run test
-
-# Pruebas e2e
-npm run test:e2e
-
-# Cobertura de código
-npm run test:cov
+npm test
 ```
 
-## 🛠️ Tecnologías Utilizadas
+Las pruebas cubren el formato de los paquetes, el cifrado, las reglas de mezcla del hub y las licencias.
 
-- **NestJS** - Framework de Node.js
-- **Prisma** - ORM moderno para TypeScript
-- **PostgreSQL/MySQL** - Base de datos relacional
-- **JWT** - Autenticación con tokens
-- **Swagger** - Documentación automática de API
-- **TypeScript** - Tipado estático
+## Variables de entorno
 
-## 🔒 Seguridad
-
-- Autenticación JWT obligatoria en todos los endpoints (excepto login)
-- Encriptación de contraseñas con bcrypt
-- Control de acceso basado en roles
-- CORS configurado para dominios permitidos
-- Validación de datos con class-validator
-- Soft delete para prevenir pérdida de datos
-
-## 📝 Variables de Entorno
-
-Crear archivo `.env` en la raíz del proyecto:
-
-```env
-# Database
-DATABASE_URL="postgresql://user:password@localhost:5432/colmado_db"
-
-# JWT
-JWT_SECRET="your-super-secret-jwt-key-change-this"
-
-# Application
-PORT=3000
-NODE_ENV=development
-```
-
-## 🤝 Contribuir
-
-1. Fork el proyecto
-2. Crear una rama para tu feature (`git checkout -b feature/AmazingFeature`)
-3. Commit tus cambios (`git commit -m 'Add some AmazingFeature'`)
-4. Push a la rama (`git push origin feature/AmazingFeature`)
-5. Abrir un Pull Request
-
-## 📄 Licencia
-
-Este proyecto es privado y está protegido por derechos de autor.
-
-## 👥 Autor
-
-Tu Nombre - [@tu_twitter](https://twitter.com/tu_twitter)
-
-## 🙏 Agradecimientos
-
-- NestJS por el excelente framework
-- Prisma por el ORM intuitivo
-- La comunidad de TypeScript
+Ver `.env.example`.
