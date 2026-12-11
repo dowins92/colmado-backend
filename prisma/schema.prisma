@@ -1,10 +1,9 @@
-// Colmado en la nube: punto de encuentro de los equipos de cada negocio.
+// Colmado en la nube: una sola base PostgreSQL para todos los negocios.
 //
 // Las apps de Colmado trabajan sin internet y se sincronizan entre sí en la Wi-Fi del local. La nube
-// habla el mismo protocolo de sincronización (hello / join / sync / wait, mensajes cifrados con la
-// clave del negocio) y guarda una copia de cada negocio: así los equipos de locales distintos, o la
-// dueña fuera de la tienda, reciben los cambios por internet. Sobre esa copia hay consultas de solo
-// lectura para el panel web.
+// es un equipo más de cada negocio: habla el mismo protocolo de sincronización y guarda los datos en
+// las mismas tablas que las apps, con el negocio en cada fila. Desde la web se consulta y se opera el
+// negocio con las mismas reglas, y la nube guarda copias diarias para el servicio de salva.
 
 generator client {
   provider = "prisma-client-js"
@@ -38,7 +37,7 @@ model Business {
   hubCode    String
   isActive   Boolean   @default(true)
   devices    Device[]
-  rows       SyncRow[]
+  backups    Backup[]
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 }
@@ -62,18 +61,618 @@ model Device {
   @@unique([businessId, code])
 }
 
-/// Una fila de una tabla sincronizada del negocio, tal como viaja en los paquetes.
-/// seq crece con cada cambio guardado en la nube (secuencia sync_seq): los equipos piden lo nuevo
-/// desde su último seq.
-model SyncRow {
+/// Copia de seguridad de un negocio en un momento (servicio de salva): la copia completa en el mismo
+/// formato que viaja entre equipos, comprimida. Se hace una al día y se guardan las de los últimos días.
+model Backup {
+  id         String   @id @default(uuid())
   businessId String
   business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  tbl        String
-  key        String
-  data       Json
+  /// Último número de cambio incluido.
   seq        BigInt
-  updatedAt  BigInt?
+  rows       Int
+  bytes      Int
+  /// Copia completa (Changeset JSON) comprimida con gzip.
+  data       Bytes
+  /// daily (automática) o manual.
+  kind       String   @default("daily")
+  createdAt  DateTime @default(now())
 
-  @@id([businessId, tbl, key])
-  @@index([businessId, seq])
+  @@index([businessId, createdAt])
+}
+
+// ----------------------------------------------------------------------------------------------
+// Datos de los negocios: las mismas tablas que las apps de Colmado (base v14), con business_id en
+// cada fila y sync_seq (número de cambio en la nube, de la secuencia sync_seq) para sincronizar.
+// Generado del esquema de la app; las columnas conservan sus nombres.
+
+model CDevice {
+  business_id String
+  code String
+  number BigInt
+  name String
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, code])
+  @@index([business_id, sync_seq])
+  @@map("device")
+}
+
+model CSetting {
+  business_id String
+  key String
+  value String
+  updated_at BigInt
+  sync_seq BigInt
+
+  @@id([business_id, key])
+  @@index([business_id, sync_seq])
+  @@map("setting")
+}
+
+model CCurrency {
+  business_id String
+  code String
+  name String
+  symbol String
+  is_base BigInt @default(0)
+  active BigInt @default(1)
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, code])
+  @@index([business_id, sync_seq])
+  @@map("currency")
+}
+
+model CLocation {
+  business_id String
+  id String
+  name String
+  kind String
+  active BigInt @default(1)
+  created_at BigInt
+  updated_at BigInt
+  deleted_at BigInt?
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("location")
+}
+
+model CCategory {
+  business_id String
+  id String
+  name String
+  parent_id String?
+  created_at BigInt
+  updated_at BigInt
+  deleted_at BigInt?
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("category")
+}
+
+model CUnit {
+  business_id String
+  id String
+  name String
+  abbreviation String
+  allows_decimals BigInt @default(0)
+  created_at BigInt
+  updated_at BigInt
+  deleted_at BigInt?
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("unit")
+}
+
+model CAdjustmentReason {
+  business_id String
+  id String
+  name String
+  direction String
+  active BigInt @default(1)
+  created_at BigInt
+  updated_at BigInt
+  deleted_at BigInt?
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("adjustment_reason")
+}
+
+model CAppUser {
+  business_id String
+  id String
+  name String
+  role String
+  pin_hash String
+  pin_salt String
+  active BigInt @default(1)
+  created_at BigInt
+  updated_at BigInt
+  deleted_at BigInt?
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("app_user")
+}
+
+model CParty {
+  business_id String
+  id String
+  kind String
+  name String
+  phone String?
+  email String?
+  tax_id String?
+  notes String?
+  created_at BigInt
+  updated_at BigInt
+  deleted_at BigInt?
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("party")
+}
+
+model CProduct {
+  business_id String
+  id String
+  name String
+  category_id String?
+  unit_id String
+  barcode String?
+  cost_cents BigInt @default(0)
+  price_cents BigInt
+  min_stock_milli BigInt @default(0)
+  max_stock_milli BigInt?
+  favorite BigInt @default(0)
+  image_path String?
+  active BigInt @default(1)
+  created_at BigInt
+  updated_at BigInt
+  deleted_at BigInt?
+  origin_device String
+  unbundle_into_id String?
+  unbundle_qty_milli BigInt?
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("product")
+}
+
+model CRecipe {
+  business_id String
+  id String
+  product_id String
+  yield_milli BigInt
+  labor_cents BigInt @default(0)
+  energy_cents BigInt @default(0)
+  other_cents BigInt @default(0)
+  margin_bp BigInt @default(0)
+  notes String?
+  active BigInt @default(1)
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("recipe")
+}
+
+model CRecipeLine {
+  business_id String
+  id String
+  recipe_id String
+  product_id String
+  qty_milli BigInt
+  deleted_at BigInt?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("recipe_line")
+}
+
+model CPurchaseOrder {
+  business_id String
+  id String
+  number BigInt
+  supplier_id String?
+  location_id String
+  status String
+  expected_on String?
+  notes String?
+  user_id String
+  created_at BigInt
+  updated_at BigInt
+  deleted_at BigInt?
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("purchase_order")
+}
+
+model CPurchaseOrderLine {
+  business_id String
+  id String
+  order_id String
+  line_no BigInt
+  product_id String
+  qty_milli BigInt
+  unit_cost_cents BigInt @default(0)
+  received_milli BigInt @default(0)
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("purchase_order_line")
+}
+
+model CExchangeRate {
+  business_id String
+  id String
+  currency_code String
+  rate_micro BigInt
+  user_id String?
+  created_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("exchange_rate")
+}
+
+model CCashSession {
+  business_id String
+  id String
+  location_id String
+  user_id String
+  opened_at BigInt
+  opening_cents BigInt @default(0)
+  closed_at BigInt?
+  expected_cents BigInt?
+  counted_cents BigInt?
+  notes String?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  closed_by String?
+  closing_stock String?
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@index([business_id, location_id])
+  @@map("cash_session")
+}
+
+model CDocument {
+  business_id String
+  id String
+  type String
+  number BigInt
+  status String
+  location_from_id String?
+  location_to_id String?
+  party_id String?
+  user_id String
+  cash_session_id String?
+  related_document_id String?
+  reason String?
+  notes String?
+  subtotal_cents BigInt @default(0)
+  discount_cents BigInt @default(0)
+  total_cents BigInt @default(0)
+  confirmed_at BigInt?
+  cancelled_at BigInt?
+  cancelled_by String?
+  cancel_reason String?
+  created_at BigInt
+  updated_at BigInt
+  deleted_at BigInt?
+  origin_device String
+  surcharge_cents BigInt @default(0)
+  reason_id String?
+  purchase_order_id String?
+  currency_code String?
+  exchange_rate_micro BigInt?
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@index([business_id, type, created_at])
+  @@map("document")
+}
+
+model CDocumentLine {
+  business_id String
+  id String
+  document_id String
+  line_no BigInt
+  product_id String
+  qty_milli BigInt
+  unit_price_cents BigInt @default(0)
+  unit_cost_cents BigInt @default(0)
+  discount_cents BigInt @default(0)
+  total_cents BigInt @default(0)
+  created_at BigInt
+  origin_device String
+  expires_on String?
+  planned_qty_milli BigInt?
+  foreign_cost_cents BigInt?
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@index([business_id, document_id])
+  @@map("document_line")
+}
+
+model CSupplyRequest {
+  business_id String
+  id String
+  number BigInt
+  location_id String
+  status String
+  notes String?
+  user_id String
+  answered_by String?
+  answered_at BigInt?
+  answer String?
+  document_id String?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("supply_request")
+}
+
+model CSupplyRequestLine {
+  business_id String
+  id String
+  request_id String
+  line_no BigInt
+  product_id String
+  qty_milli BigInt
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("supply_request_line")
+}
+
+model CPayment {
+  business_id String
+  id String
+  document_id String
+  method String
+  amount_cents BigInt
+  received_cents BigInt?
+  change_cents BigInt?
+  reference String?
+  created_at BigInt
+  origin_device String
+  currency_code String?
+  rate_micro BigInt?
+  amount_currency_cents BigInt?
+  surcharge_cents BigInt @default(0)
+  payer_phone String?
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@index([business_id, document_id])
+  @@map("payment")
+}
+
+model CCostChange {
+  business_id String
+  id String
+  product_id String
+  document_id String?
+  qty_milli BigInt
+  purchase_cost_cents BigInt
+  cost_before_cents BigInt
+  cost_after_cents BigInt
+  stock_before_milli BigInt
+  method String
+  user_id String?
+  created_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@index([business_id, product_id])
+  @@map("cost_change")
+}
+
+model CInventoryMovement {
+  business_id String
+  id String
+  document_id String
+  document_line_id String
+  product_id String
+  location_id String
+  qty_delta_milli BigInt
+  balance_after_milli BigInt
+  user_id String
+  created_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@index([business_id, product_id, location_id])
+  @@index([business_id, document_id])
+  @@map("inventory_movement")
+}
+
+model CCurrencyPurchase {
+  business_id String
+  id String
+  location_id String
+  cash_session_id String?
+  user_id String
+  currency_code String
+  amount_currency_cents BigInt
+  rate_micro BigInt
+  base_cents BigInt
+  status String @default("CONFIRMED")
+  cancelled_at BigInt?
+  cancelled_by String?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("currency_purchase")
+}
+
+model CCustomerPayment {
+  business_id String
+  id String
+  party_id String
+  location_id String?
+  cash_session_id String?
+  user_id String
+  method String
+  amount_cents BigInt
+  notes String?
+  status String @default("CONFIRMED")
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  reference String?
+  payer_phone String?
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@index([business_id, party_id])
+  @@map("customer_payment")
+}
+
+model CStockCount {
+  business_id String
+  id String
+  location_id String
+  status String
+  document_id String?
+  notes String?
+  user_id String
+  created_at BigInt
+  updated_at BigInt
+  closed_at BigInt?
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("stock_count")
+}
+
+model CStockCountLine {
+  business_id String
+  id String
+  count_id String
+  product_id String
+  system_milli BigInt
+  counted_milli BigInt?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("stock_count_line")
+}
+
+model CAuditLog {
+  business_id String
+  id String
+  at BigInt
+  user_id String?
+  action String
+  entity String?
+  entity_id String?
+  details String?
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@index([business_id, at])
+  @@map("audit_log")
+}
+
+model CUserPermission {
+  business_id String
+  user_id String
+  permission String
+
+  @@id([business_id, user_id, permission])
+  @@map("user_permission")
+}
+
+model CUserLocation {
+  business_id String
+  user_id String
+  location_id String
+
+  @@id([business_id, user_id, location_id])
+  @@map("user_location")
+}
+
+model CStock {
+  business_id String
+  product_id String
+  location_id String
+  qty_milli BigInt @default(0)
+  updated_at BigInt
+
+  @@id([business_id, product_id, location_id])
+  @@map("stock")
 }

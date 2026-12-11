@@ -3,8 +3,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { checkLicense, todayIso } from '../sync/license';
 import { LinkBusinessDto } from './dto/link-business.dto';
 
-/** Código con el que la nube figura como un equipo del negocio. */
-export const HUB_CODE = 'CLM-NUBE';
+import { HUB_CODE } from '../data/db';
+export { HUB_CODE };
 
 @Injectable()
 export class BusinessesService {
@@ -36,7 +36,7 @@ export class BusinessesService {
   async list(accountId: string) {
     const list = await this.prisma.business.findMany({
       where: { ownerId: accountId },
-      include: { devices: true, _count: { select: { rows: true } } },
+      include: { devices: true, _count: { select: { backups: true } } },
       orderBy: { name: 'asc' },
     });
     return list.map((b) => ({
@@ -45,7 +45,8 @@ export class BusinessesService {
       isActive: b.isActive,
       devices: b.devices.length,
       lastContact: b.devices.map((d) => d.lastContact).filter((d): d is Date => !!d).sort((x, y) => y.getTime() - x.getTime())[0] ?? null,
-      synced: b._count.rows > 0,
+      synced: b.devices.some((d) => !!d.lastContact),
+      backups: b._count.backups,
     }));
   }
 

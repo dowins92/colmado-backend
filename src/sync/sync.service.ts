@@ -1,11 +1,13 @@
 import { Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { Db, Repo } from '../data/db';
 import { PrismaService } from '../prisma/prisma.service';
-import { CloudHub, SyncError } from './cloud-hub';
+import { BackupsService } from '../backups/backups.service';
+import { CloudHub, SyncError, changesetFromJson, changesetToJson } from './cloud-hub';
 import { checkLicense, todayIso } from './license';
-import { PrismaSyncStore } from './prisma-sync-store';
+import { RepoSyncStore } from './repo-sync-store';
 import { keyFor, open, seal } from './sync-crypto';
 
-const OPS = new Set(['hello', 'join', 'sync', 'wait']);
+const OPS = new Set(['hello', 'join', 'sync', 'wait', 'seed', 'backups', 'restore']);
 
 /**
  * Atiende a los equipos de un negocio con el protocolo de sincronización de las apps (SyncProtocol):
@@ -13,13 +15,21 @@ const OPS = new Set(['hello', 'join', 'sync', 'wait']);
  * - join: registra el equipo y le entrega la copia completa.
  * - sync: aplica sus cambios y le devuelve los de la nube, en un solo viaje.
  * - wait: espera a que haya cambios nuevos (para que lleguen al momento).
+ * Y para el servicio de salva:
+ * - seed: el equipo sube la copia completa del negocio (al enlazarlo con la nube).
+ * - backups: copias guardadas del negocio.
+ * - restore: la copia completa de una copia guardada (o la de ahora), para restaurar un equipo.
  * Los mensajes van cifrados con la clave del negocio; además cada equipo presenta su licencia.
  */
 @Injectable()
 export class SyncService {
   private readonly log = new Logger(SyncService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly db: Db,
+    private readonly backups: BackupsService,
+  ) {}
 
   async handle(businessId: string, op: string, body: Buffer): Promise<Buffer> {
     if (!OPS.has(op)) throw new NotFoundException(`Operación desconocida: ${op}`);
@@ -50,27 +60,40 @@ export class SyncService {
     const name = typeof request['name'] === 'string' ? request['name'] : undefined;
     await this.checkDevice(businessId, device, request['license'], name);
 
-    if (op === 'wait') return this.waitForChanges(businessId, Number(request['since'] ?? 0), Number(request['timeoutMs'] ?? 25_000));
+    switch (op) {
+      case 'wait':
+        return this.waitForChanges(businessId, Number(request['since'] ?? 0), Number(request['timeoutMs'] ?? 25_000));
+      case 'backups':
+        return { backups: (await this.backups.list(businessId)).map((b) => ({ id: b.id, at: b.createdAt.getTime(), rows: b.rows, kind: b.kind })) };
+      case 'restore': {
+        const id = typeof request['backup'] === 'string' ? request['backup'] : null;
+        const full = id ? await this.backups.changesetJson(businessId, id) : await this.db.tx(businessId, async (repo) => {
+          const hub = new CloudHub(businessId, hubCode, new RepoSyncStore(repo));
+          await hub.registerDevice(device, name ?? 'Equipo');
+          return changesetToJson(await hub.exportAll());
+        });
+        return { full };
+      }
+    }
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        await PrismaSyncStore.lock(tx, businessId);
-        const hub = new CloudHub(businessId, hubCode, new PrismaSyncStore(tx, businessId));
-        switch (op) {
-          case 'hello':
-            return hub.hello(device, name);
-          case 'join':
-            return hub.join(device, name ?? 'Móvil');
-          default:
-            return hub.sync(
-              device,
-              typeof request['changes'] === 'string' ? request['changes'] : undefined,
-              Number(request['since'] ?? 0),
-            );
+    return this.db.tx(businessId, async (repo) => {
+      const hub = new CloudHub(businessId, hubCode, new RepoSyncStore(repo));
+      switch (op) {
+        case 'hello':
+          return hub.hello(device, name);
+        case 'join':
+          return hub.join(device, name ?? 'Móvil');
+        case 'seed': {
+          const json = request['changes'];
+          if (typeof json !== 'string') throw new SyncError('Falta la copia del negocio');
+          await hub.registerDevice(device, name ?? 'Móvil principal');
+          const r = await hub.apply(changesetFromJson(json));
+          return { applied: r.applied, skipped: r.skipped, conflicts: r.conflicts, seq: await repo.maxSeq() };
         }
-      },
-      { timeout: 120_000, maxWait: 30_000 },
-    );
+        default:
+          return hub.sync(device, typeof request['changes'] === 'string' ? request['changes'] : undefined, Number(request['since'] ?? 0));
+      }
+    });
   }
 
   /**
@@ -109,8 +132,13 @@ export class SyncService {
     const timeout = Math.min(Math.max(timeoutMs, 0), 60_000);
     const start = Date.now();
     for (;;) {
-      const r = await this.prisma.syncRow.aggregate({ where: { businessId }, _max: { seq: true } });
-      const seq = Number(r._max.seq ?? 0);
+      const client = await this.db.pool.connect();
+      let seq = 0;
+      try {
+        seq = await new Repo(client, businessId).maxSeq();
+      } finally {
+        client.release();
+      }
       if (seq > since || Date.now() - start >= timeout) return { seq };
       await new Promise((resolve) => setTimeout(resolve, 1_000));
     }
