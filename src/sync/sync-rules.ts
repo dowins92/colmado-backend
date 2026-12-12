@@ -103,6 +103,9 @@ export function sortRows(table: string, rows: Record<string, unknown>[]): Record
         return [r['parent_id'] != null ? 1 : 0, num(r['created_at'])];
       case 'device':
         return [0, num(r['number'])];
+      case 'product':
+        // Los productos sueltos antes que las cajas que se desagregan en ellos (la caja apunta al suelto)
+        return [r['unbundle_into_id'] != null ? 1 : 0, num(r['created_at'])];
       case 'setting':
         return [0, String(r['key'] ?? '')];
       case 'currency':
