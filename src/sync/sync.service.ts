@@ -86,8 +86,10 @@ export class SyncService {
         case 'seed': {
           const json = request['changes'];
           if (typeof json !== 'string') throw new SyncError('Falta la copia del negocio');
-          await hub.registerDevice(device, name ?? 'Móvil principal');
+          // Primero la copia: así los equipos conservan los números que ya tenían en el negocio
           const r = await hub.apply(changesetFromJson(json));
+          await hub.registerDevice(hubCode, 'Nube');
+          await hub.registerDevice(device, name ?? 'Móvil principal');
           return { applied: r.applied, skipped: r.skipped, conflicts: r.conflicts, seq: await repo.maxSeq() };
         }
         default:

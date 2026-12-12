@@ -18,7 +18,7 @@ export class BackupsController {
   @ApiOperation({ summary: 'Copias guardadas del negocio (diarias y manuales)' })
   async list(@Req() r: AuthRequest, @Param('id') id: string) {
     await this.businesses.owned(r.user.id, id);
-    return (await this.backups.list(id)).map((b) => ({ id: b.id, at: b.createdAt, rows: b.rows, bytes: b.bytes, kind: b.kind, seq: Number(b.seq) }));
+    return (await this.backups.list(id)).map((b) => ({ id: b.id, at: b.createdAt, atMs: b.createdAt.getTime(), rows: b.rows, bytes: b.bytes, kind: b.kind, seq: Number(b.seq) }));
   }
 
   @Post()
