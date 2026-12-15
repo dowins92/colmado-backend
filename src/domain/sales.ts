@@ -504,7 +504,15 @@ export async function buyCurrency(repo: Repo, code: string, amountCents: number,
   if (rate !== shownRateMicro) throw new DomainError(`La tasa de ${code} cambió a ${formatRate(rate)}. Revisa el importe y confirma de nuevo.`);
   const base = Rates.toBase(amountCents, rate);
   if (base <= 0) throw new DomainError('La cantidad es demasiado pequeña');
+  // Se paga con el efectivo de la caja del área: tiene que estar abierta y tener bastante
   const session = await openCashAt(repo, locationId);
+  if (!session) throw new DomainError('La caja de esta área está cerrada. Ábrela para comprar divisas.');
+  const available = (await cashSummary(repo, String(session['id']))).expectedCents;
+  const plainBase = (v: number) => `${Math.trunc(v / 100)}` + (v % 100 === 0 ? '' : ',' + String(v % 100).padStart(2, '0'));
+  const baseCode = (await baseCurrency(repo))?.['code'] ?? '';
+  if (base > available) {
+    throw new DomainError(`En la caja hay ${plainBase(Math.max(0, available))} ${baseCode} en efectivo: no alcanza para pagar ${plainBase(base)} ${baseCode}. Compra una cantidad menor.`);
+  }
   const row = await repo.insert('currency_purchase', {
     id: newId(), location_id: locationId, cash_session_id: session?.['id'] ?? null, user_id: userId, currency_code: code,
     amount_currency_cents: amountCents, rate_micro: rate, base_cents: base, status: 'CONFIRMED',
