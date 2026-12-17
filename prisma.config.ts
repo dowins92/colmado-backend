@@ -10,6 +10,7 @@ export default defineConfig({
     seed: "ts-node prisma/seed.ts",
   },
   datasource: {
-    url: process.env["DATABASE_URL"],
+    // Migraciones: la conexión directa si la hay (Neon recomienda no migrar por el pooler)
+    url: process.env["DIRECT_URL"] ?? process.env["DATABASE_URL"],
   },
 });
