@@ -20,7 +20,8 @@ export interface SyncStore {
   getRow(table: string, key: string): Promise<Record<string, unknown> | null>;
   /** Guarda (o reemplaza) la fila con un número de cambio nuevo y lo devuelve. */
   putRow(table: string, key: string, data: Record<string, unknown>): Promise<number>;
-  rowsSince(seq: number): Promise<StoredRow[]>;
+  /** Filas con número de cambio mayor que [seq], en orden; como mucho [limit] si se indica. */
+  rowsSince(seq: number, limit?: number): Promise<StoredRow[]>;
   allRows(): Promise<StoredRow[]>;
   /** Último número de cambio del negocio (0 si no hay). */
   maxSeq(): Promise<number>;

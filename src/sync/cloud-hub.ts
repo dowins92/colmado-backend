@@ -70,13 +70,16 @@ export class CloudHub {
   }
 
   /** «sync»: aplica lo que manda el equipo y le devuelve lo de la nube desde su cursor. */
-  async sync(device: string, changesJson: string | undefined, since: number): Promise<Record<string, unknown>> {
+  /** [maxRows]: como mucho estas filas en la respuesta; si quedan más, «more» y el equipo vuelve a pedir. */
+  async sync(device: string, changesJson: string | undefined, since: number, maxRows?: number): Promise<Record<string, unknown>> {
     if ((await this.store.getRow('device', device)) === null) throw new SyncError('Este móvil no está unido al negocio');
     const applied = changesJson ? await this.apply(changesetFromJson(changesJson)) : { applied: 0, skipped: 0, conflicts: 0 };
+    const page = await this.exportChanges(since, maxRows);
     return {
-      changes: changesetToJson(await this.exportChanges(since)),
+      changes: changesetToJson(page.changeset),
       applied: applied.applied,
       conflicts: applied.conflicts,
+      more: page.more,
     };
   }
 
@@ -106,11 +109,17 @@ export class CloudHub {
   }
 
   /** Cambios guardados en la nube después de [since] (el cursor que guarda el equipo). */
-  async exportChanges(since: number): Promise<Changeset> {
+  async exportChanges(since: number, maxRows?: number): Promise<{ changeset: Changeset; more: boolean }> {
     const to = await this.store.maxSeq();
     // Si el equipo va «por delante» (la nube se restauró), se le manda todo: aplicar dos veces no cambia nada
-    const rows = since > to ? await this.store.allRows() : await this.store.rowsSince(since);
-    return { business: this.businessId, from: this.hubCode, toSeq: to, full: false, tables: group(rows) };
+    const from = since > to ? -1 : since;
+    // Una fila de más dice si quedan más después de esta página
+    const rows = await this.store.rowsSince(from, maxRows ? maxRows + 1 : undefined);
+    const more = maxRows !== undefined && rows.length > maxRows;
+    const page = more ? rows.slice(0, maxRows) : rows;
+    // Con páginas, el cursor del equipo avanza hasta la última fila enviada
+    const toSeq = more ? page[page.length - 1].seq : to;
+    return { changeset: { business: this.businessId, from: this.hubCode, toSeq, full: false, tables: group(page) }, more };
   }
 
   async exportAll(): Promise<Changeset> {

@@ -28,17 +28,18 @@ export class RepoSyncStore implements SyncStore {
     return seq;
   }
 
-  async rowsSince(seq: number): Promise<StoredRow[]> {
+  async rowsSince(seq: number, limit?: number): Promise<StoredRow[]> {
     const out: StoredRow[] = [];
     for (const t of SYNCED) {
-      const rows = await this.repo.sql(`SELECT * FROM "${t.name}" WHERE business_id = $1 AND sync_seq > $2 ORDER BY sync_seq`, [this.repo.businessId, seq]);
+      const rows = await this.repo.sql(`SELECT * FROM "${t.name}" WHERE business_id = $1 AND sync_seq > $2 ORDER BY sync_seq${limit ? ` LIMIT ${Math.trunc(limit)}` : ''}`, [this.repo.businessId, seq]);
       for (const r of rows) {
         const { business_id: _b, sync_seq, ...data } = r;
         const key = String(data[t.key!]);
         out.push({ table: t.name, key, data: t.name === 'app_user' ? { ...data, ...(await this.repo.userChildren(key)) } : data, seq: Number(sync_seq) });
       }
     }
-    return out.sort((a, b) => a.seq - b.seq);
+    out.sort((a, b) => a.seq - b.seq);
+    return limit ? out.slice(0, limit) : out;
   }
 
   allRows(): Promise<StoredRow[]> {

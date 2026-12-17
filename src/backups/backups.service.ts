@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } 
 import { gunzipSync, gzipSync } from 'zlib';
 import { Db } from '../data/db';
 import { PrismaService } from '../prisma/prisma.service';
-import { CloudHub, changesetToJson } from '../sync/cloud-hub';
+import { CloudHub, changesetFromJson, changesetToJson } from '../sync/cloud-hub';
 import { RepoSyncStore } from '../sync/repo-sync-store';
 
 /** Días que se guardan las copias diarias. */
@@ -26,7 +26,8 @@ export class BackupsService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (process.env.BACKUP_SCHEDULER === 'off') return;
+    // En Vercel no hay procesos permanentes: las copias diarias las lanza Vercel Cron (/cron/backups)
+    if (process.env.BACKUP_SCHEDULER === 'off' || process.env.VERCEL) return;
     // Cada hora se revisa qué negocios necesitan su copia del día
     this.timer = setInterval(() => void this.dailyRun(), 60 * 60 * 1000);
     setTimeout(() => void this.dailyRun(), 30_000);
@@ -89,6 +90,23 @@ export class BackupsService implements OnModuleInit, OnModuleDestroy {
   async changesetJson(businessId: string, id: string): Promise<string> {
     const { data } = await this.file(businessId, id);
     return gunzipSync(data).toString('utf8');
+  }
+
+  /**
+   * Una página de la copia: las filas [offset, offset + limit) en el orden de la copia (los padres antes que
+   * los hijos). La primera página es «completa» (el equipo empieza de cero) y solo la última lleva el cursor.
+   */
+  async page(businessId: string, id: string, offset: number, limit: number): Promise<{ changes: string; total: number; next: number | null }> {
+    const cs = changesetFromJson(await this.changesetJson(businessId, id));
+    const size = Math.min(Math.max(Math.trunc(limit) || 3000, 100), 20_000);
+    const start = Math.max(Math.trunc(offset) || 0, 0);
+    const flat: [string, Record<string, unknown>][] = [];
+    for (const [table, rows] of Object.entries(cs.tables)) for (const row of rows) flat.push([table, row]);
+    const slice = flat.slice(start, start + size);
+    const tables: Record<string, Record<string, unknown>[]> = {};
+    for (const [table, row] of slice) (tables[table] ??= []).push(row);
+    const last = start + size >= flat.length;
+    return { changes: changesetToJson({ ...cs, full: start === 0, toSeq: last ? cs.toSeq : 0, tables }), total: flat.length, next: last ? null : start + size };
   }
 
   /** Quita las copias diarias más viejas que KEEP_DAYS y deja las últimas manuales. */

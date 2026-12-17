@@ -243,7 +243,7 @@ maybe('reglas de Colmado en la nube', () => {
   });
 
   it('lo hecho en la nube les llega a los móviles por la sincronización', async () => {
-    const changes = await tx(async (repo) => new CloudHub(business, 'CLM-NUBE', new RepoSyncStore(repo)).exportChanges(0));
+    const changes = await tx(async (repo) => new CloudHub(business, 'CLM-NUBE', new RepoSyncStore(repo)).exportChanges(0)).then((p) => p.changeset);
     const json = changesetToJson(changes);
     const back = changesetFromJson(json);
     expect(back.tables['document'].length).toBeGreaterThan(5);

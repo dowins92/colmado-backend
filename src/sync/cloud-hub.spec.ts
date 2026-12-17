@@ -1,7 +1,7 @@
 import { generateKeyPairSync, sign } from 'crypto';
 import { CloudHub, changesetFromJson, changesetToJson } from './cloud-hub';
 import { checkLicense } from './license';
-import { keyFor, open, seal } from './sync-crypto';
+import { keyFor, open, openWithInfo, seal } from './sync-crypto';
 import { canonical, encode } from './sync-json';
 import { DeviceInfo, StoredRow, SyncStore } from './sync-store';
 
@@ -19,8 +19,9 @@ class MemoryStore implements SyncStore {
     this.rows.set(`${table}/${key}`, { table, key, data, seq });
     return seq;
   }
-  async rowsSince(seq: number) {
-    return [...this.rows.values()].filter((r) => r.seq > seq).sort((a, b) => a.seq - b.seq);
+  async rowsSince(seq: number, limit?: number) {
+    const all = [...this.rows.values()].filter((r) => r.seq > seq).sort((a, b) => a.seq - b.seq);
+    return limit ? all.slice(0, limit) : all;
   }
   async allRows() {
     return this.rowsSince(-1);
@@ -63,6 +64,15 @@ describe('Cifrado de los mensajes', () => {
     const sealed = seal(key, { device: 'CLM-1', since: 5 });
     expect(open(key, sealed)).toEqual({ device: 'CLM-1', since: 5 });
     expect(() => open(keyFor('otra'), sealed)).toThrow();
+  });
+
+  it('comprime si se pide y abre igual (con o sin compresión)', () => {
+    const key = keyFor('clave-del-negocio');
+    const big = { device: 'CLM-1', changes: 'x'.repeat(200_000) };
+    const plain = seal(key, big), zipped = seal(key, big, true);
+    expect(zipped.length).toBeLessThan(plain.length / 50);
+    expect(openWithInfo(key, zipped)).toEqual({ message: big, compressed: true });
+    expect(openWithInfo(key, plain).compressed).toBe(false);
   });
 });
 
@@ -138,6 +148,27 @@ describe('Hub en la nube', () => {
     const cs = changesetFromJson(res['changes'] as string);
     expect(cs.tables['unit'].map((u) => u['id'])).toEqual(['u2']);
     expect(cs.toSeq).toBe(await store.maxSeq());
+  });
+
+  it('con páginas, entrega todo en trozos y el cursor avanza hasta la última fila enviada', async () => {
+    await hub.hello('CLM-DUENA', 'Ana');
+    const units = Array.from({ length: 25 }, (_, i) => ({ id: 'u' + i, name: 'U' + i, updated_at: i + 1 }));
+    await hub.sync('CLM-DUENA', changes('CLM-DUENA', 1, { unit: units }), 0);
+    const seen: string[] = [];
+    let since = 0;
+    for (let i = 0; i < 10; i++) {
+      const res = await hub.sync('CLM-DUENA', undefined, since, 10);
+      const cs = changesetFromJson(res['changes'] as string);
+      Object.values(cs.tables).flat().forEach((r) => seen.push(String(r['id'] ?? r['code'])));
+      expect(Object.values(cs.tables).flat().length).toBeLessThanOrEqual(10);
+      since = cs.toSeq;
+      if (!res['more']) break;
+    }
+    expect(since).toBe(await store.maxSeq());
+    for (const u of units) expect(seen).toContain(u.id);
+    // Sin páginas (apps viejas): todo de una vez
+    const all = await hub.sync('CLM-DUENA', undefined, 0);
+    expect(all['more']).toBe(false);
   });
 
   it('rechaza un equipo no unido y datos de otro negocio', async () => {

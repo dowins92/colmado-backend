@@ -5,7 +5,13 @@ import { BackupsService } from '../backups/backups.service';
 import { CloudHub, SyncError, changesetFromJson, changesetToJson } from './cloud-hub';
 import { checkLicense, todayIso } from './license';
 import { RepoSyncStore } from './repo-sync-store';
-import { keyFor, open, seal } from './sync-crypto';
+import { keyFor, openWithInfo, seal } from './sync-crypto';
+
+/** Tamaño de página que pide el equipo (las apps nuevas); sin él, todo de una vez como antes. */
+function pageSize(v: unknown): number | undefined {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.max(Math.trunc(n), 100), 20_000) : undefined;
+}
 
 const OPS = new Set(['hello', 'join', 'sync', 'wait', 'seed', 'backups', 'restore']);
 
@@ -37,8 +43,9 @@ export class SyncService {
     if (!business || !business.isActive) throw new NotFoundException('Ese negocio no está enlazado con la nube');
     const key = keyFor(business.syncSecret);
     let request: Record<string, unknown>;
+    let compressed = false;
     try {
-      request = open(key, body);
+      ({ message: request, compressed } = openWithInfo(key, body));
     } catch {
       // Sin la clave del negocio no se puede leer ni escribir nada
       throw new UnauthorizedException('Mensaje no autorizado');
@@ -51,7 +58,7 @@ export class SyncService {
       if (!(e instanceof SyncError)) this.log.error(`${op} de ${String(request['device'])}: ${message}`, e instanceof Error ? e.stack : undefined);
       response = { error: e instanceof SyncError ? message : 'Error en la nube; inténtalo de nuevo' };
     }
-    return seal(key, response);
+    return seal(key, response, compressed);
   }
 
   private async answer(businessId: string, hubCode: string, op: string, request: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -93,7 +100,7 @@ export class SyncService {
           return { applied: r.applied, skipped: r.skipped, conflicts: r.conflicts, seq: await repo.maxSeq() };
         }
         default:
-          return hub.sync(device, typeof request['changes'] === 'string' ? request['changes'] : undefined, Number(request['since'] ?? 0));
+          return hub.sync(device, typeof request['changes'] === 'string' ? request['changes'] : undefined, Number(request['since'] ?? 0), pageSize(request['maxRows']));
       }
     });
   }

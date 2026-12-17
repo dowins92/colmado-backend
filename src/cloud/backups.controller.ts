@@ -1,4 +1,5 @@
-import { Controller, Get, Param, Post, Req, Res } from '@nestjs/common';
+import { Controller, Get, Param, Post, Query, Req, Res } from '@nestjs/common';
+import { gzipSync } from 'zlib';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import type { AuthRequest } from '../auth/jwt.strategy';
@@ -38,5 +39,14 @@ export class BackupsController {
     res.setHeader('Content-Type', 'application/gzip');
     res.setHeader('Content-Disposition', `attachment; filename="${f.name}"`);
     res.send(f.data);
+  }
+
+  @Get(':backupId/rows')
+  @ApiOperation({ summary: 'Una página de la copia (para recuperar un equipo por partes): { changes, total, next } comprimido con gzip' })
+  async rows(@Req() r: AuthRequest, @Param('id') id: string, @Param('backupId') backupId: string, @Query('offset') offset: string, @Query('limit') limit: string, @Res() res: Response) {
+    await this.businesses.owned(r.user.id, id);
+    const page = await this.backups.page(id, backupId, Number(offset ?? 0), Number(limit ?? 3000));
+    res.setHeader('Content-Type', 'application/gzip');
+    res.send(gzipSync(Buffer.from(JSON.stringify(page), 'utf8')));
   }
 }

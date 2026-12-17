@@ -1,0 +1,9 @@
+# Lo que nunca se sube a Vercel (las claves van en las variables del proyecto)
+.env
+.env.*
+node_modules
+dist
+test
+coverage
+*.log
+*.tmp.*
