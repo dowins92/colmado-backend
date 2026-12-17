@@ -10,7 +10,7 @@ export { HUB_CODE };
 export class BusinessesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Enlaza un negocio con la cuenta (desde la app de la dueña, con la licencia de ese equipo). */
+  /** Enlaza un negocio con la cuenta (desde la app del dueño, con la licencia de ese equipo). */
   async link(accountId: string, dto: LinkBusinessDto) {
     const check = checkLicense(dto.license, dto.deviceCode, todayIso());
     if (check.status !== 'valid') {

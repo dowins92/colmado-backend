@@ -85,21 +85,21 @@ describe('Hub en la nube', () => {
     store = new MemoryStore();
     now = 1_000;
     hub = new CloudHub(BUSINESS, 'CLM-NUBE', store, () => ++now);
-    store.devices.set('CLM-DUENA', { code: 'CLM-DUENA', receivedSeq: 0 });
+    store.devices.set('CLM-DUENO', { code: 'CLM-DUENO', receivedSeq: 0 });
     store.devices.set('CLM-VENDE', { code: 'CLM-VENDE', receivedSeq: 0 });
   });
 
   it('registra los equipos con números cortos (la nube primero) y saluda', async () => {
-    const hello = await hub.hello('CLM-DUENA', 'Móvil de Ana');
+    const hello = await hub.hello('CLM-DUENO', 'Móvil de Ana');
     expect(hello).toMatchObject({ business: BUSINESS, registered: true, received: 0 });
     const numbers = (await store.rowsOf('device')).map((d) => [d['code'], d['number']]);
-    expect(numbers).toEqual([['CLM-NUBE', 1], ['CLM-DUENA', 2]]);
-    expect(await hub.registerDevice('CLM-DUENA', 'otro nombre')).toBe(2);
+    expect(numbers).toEqual([['CLM-NUBE', 1], ['CLM-DUENO', 2]]);
+    expect(await hub.registerDevice('CLM-DUENO', 'otro nombre')).toBe(2);
   });
 
-  it('la dueña sube su negocio y la vendedora lo recibe entero al unirse', async () => {
-    await hub.hello('CLM-DUENA', 'Móvil de Ana');
-    const up = await hub.sync('CLM-DUENA', changes('CLM-DUENA', 7, {
+  it('el dueño sube su negocio y la vendedora lo recibe entero al unirse', async () => {
+    await hub.hello('CLM-DUENO', 'Móvil de Ana');
+    const up = await hub.sync('CLM-DUENO', changes('CLM-DUENO', 7, {
       setting: [{ key: 'business_id', value: BUSINESS, updated_at: 10 }],
       category: [
         { id: 'hija', name: 'Refrescos', parent_id: 'padre', created_at: 5, updated_at: 5 },
@@ -108,7 +108,7 @@ describe('Hub en la nube', () => {
       product: [{ id: 'p1', name: 'Cerveza', price_cents: 25_000, created_at: 20, updated_at: 20 }],
     }), 0);
     expect(up['applied']).toBe(4);
-    expect(store.devices.get('CLM-DUENA')!.receivedSeq).toBe(7);
+    expect(store.devices.get('CLM-DUENO')!.receivedSeq).toBe(7);
 
     const join = await hub.join('CLM-VENDE', 'Móvil de Luis');
     expect(join['number']).toBe(3);
@@ -120,13 +120,13 @@ describe('Hub en la nube', () => {
   });
 
   it('aplica las reglas de mezcla: último cambio, solo añadir y estado de documentos', async () => {
-    await hub.hello('CLM-DUENA', 'Ana');
-    await hub.sync('CLM-DUENA', changes('CLM-DUENA', 1, {
+    await hub.hello('CLM-DUENO', 'Ana');
+    await hub.sync('CLM-DUENO', changes('CLM-DUENO', 1, {
       product: [{ id: 'p1', name: 'Viejo', updated_at: 100 }],
       payment: [{ id: 'pay', amount_cents: 500, created_at: 100 }],
       document: [{ id: 'd1', status: 'CANCELLED', updated_at: 100 }],
     }), 0);
-    await hub.sync('CLM-DUENA', changes('CLM-DUENA', 2, {
+    await hub.sync('CLM-DUENO', changes('CLM-DUENO', 2, {
       product: [{ id: 'p1', name: 'Más viejo', updated_at: 50 }],
       payment: [{ id: 'pay', amount_cents: 999, created_at: 200 }],
       document: [{ id: 'd1', status: 'CONFIRMED', updated_at: 300 }],
@@ -135,29 +135,29 @@ describe('Hub en la nube', () => {
     expect((await store.getRow('payment', 'pay'))!['amount_cents']).toBe(500);
     expect((await store.getRow('document', 'd1'))!['status']).toBe('CANCELLED');
 
-    await hub.sync('CLM-DUENA', changes('CLM-DUENA', 3, { product: [{ id: 'p1', name: 'Nuevo', updated_at: 150 }] }), 0);
+    await hub.sync('CLM-DUENO', changes('CLM-DUENO', 3, { product: [{ id: 'p1', name: 'Nuevo', updated_at: 150 }] }), 0);
     expect((await store.getRow('product', 'p1'))!['name']).toBe('Nuevo');
   });
 
   it('devuelve solo lo cambiado desde el cursor del equipo', async () => {
-    await hub.hello('CLM-DUENA', 'Ana');
-    await hub.sync('CLM-DUENA', changes('CLM-DUENA', 1, { unit: [{ id: 'u1', name: 'Unidad', updated_at: 1 }] }), 0);
+    await hub.hello('CLM-DUENO', 'Ana');
+    await hub.sync('CLM-DUENO', changes('CLM-DUENO', 1, { unit: [{ id: 'u1', name: 'Unidad', updated_at: 1 }] }), 0);
     const cursor = await store.maxSeq();
-    await hub.sync('CLM-DUENA', changes('CLM-DUENA', 2, { unit: [{ id: 'u2', name: 'Libra', updated_at: 2 }] }), 0);
-    const res = await hub.sync('CLM-DUENA', undefined, cursor);
+    await hub.sync('CLM-DUENO', changes('CLM-DUENO', 2, { unit: [{ id: 'u2', name: 'Libra', updated_at: 2 }] }), 0);
+    const res = await hub.sync('CLM-DUENO', undefined, cursor);
     const cs = changesetFromJson(res['changes'] as string);
     expect(cs.tables['unit'].map((u) => u['id'])).toEqual(['u2']);
     expect(cs.toSeq).toBe(await store.maxSeq());
   });
 
   it('con páginas, entrega todo en trozos y el cursor avanza hasta la última fila enviada', async () => {
-    await hub.hello('CLM-DUENA', 'Ana');
+    await hub.hello('CLM-DUENO', 'Ana');
     const units = Array.from({ length: 25 }, (_, i) => ({ id: 'u' + i, name: 'U' + i, updated_at: i + 1 }));
-    await hub.sync('CLM-DUENA', changes('CLM-DUENA', 1, { unit: units }), 0);
+    await hub.sync('CLM-DUENO', changes('CLM-DUENO', 1, { unit: units }), 0);
     const seen: string[] = [];
     let since = 0;
     for (let i = 0; i < 10; i++) {
-      const res = await hub.sync('CLM-DUENA', undefined, since, 10);
+      const res = await hub.sync('CLM-DUENO', undefined, since, 10);
       const cs = changesetFromJson(res['changes'] as string);
       Object.values(cs.tables).flat().forEach((r) => seen.push(String(r['id'] ?? r['code'])));
       expect(Object.values(cs.tables).flat().length).toBeLessThanOrEqual(10);
@@ -167,15 +167,15 @@ describe('Hub en la nube', () => {
     expect(since).toBe(await store.maxSeq());
     for (const u of units) expect(seen).toContain(u.id);
     // Sin páginas (apps viejas): todo de una vez
-    const all = await hub.sync('CLM-DUENA', undefined, 0);
+    const all = await hub.sync('CLM-DUENO', undefined, 0);
     expect(all['more']).toBe(false);
   });
 
   it('rechaza un equipo no unido y datos de otro negocio', async () => {
     await expect(hub.sync('CLM-X', undefined, 0)).rejects.toThrow('no está unido');
-    await hub.hello('CLM-DUENA', 'Ana');
-    const other = changesetToJson({ business: 'otro', from: 'CLM-DUENA', toSeq: 1, full: false, tables: {} });
-    await expect(hub.sync('CLM-DUENA', other, 0)).rejects.toThrow('otro negocio');
+    await hub.hello('CLM-DUENO', 'Ana');
+    const other = changesetToJson({ business: 'otro', from: 'CLM-DUENO', toSeq: 1, full: false, tables: {} });
+    await expect(hub.sync('CLM-DUENO', other, 0)).rejects.toThrow('otro negocio');
   });
 });
 

@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsNotEmpty, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class RegisterDto {
-  @ApiProperty({ example: 'dueña@ejemplo.com' })
+  @ApiProperty({ example: 'dueño@ejemplo.com' })
   @IsEmail({}, { message: 'El correo no es válido' })
   email!: string;
 

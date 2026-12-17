@@ -4,7 +4,7 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { LoginDto, RegisterDto } from './dto/auth.dto';
 
-/** Cuentas de las dueñas para el panel web y para enlazar sus negocios con la nube. */
+/** Cuentas de las dueños para el panel web y para enlazar sus negocios con la nube. */
 @Injectable()
 export class AuthService {
   constructor(

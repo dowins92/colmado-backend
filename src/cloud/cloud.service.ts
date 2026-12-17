@@ -8,7 +8,7 @@ import { RepoSyncStore } from '../sync/repo-sync-store';
 
 /**
  * Puerta de la web a los datos de un negocio: comprueba que el negocio es de la cuenta, abre su
- * transacción (con el cerrojo del negocio, como la sincronización) y actúa como su administradora.
+ * transacción (con el cerrojo del negocio, como la sincronización) y actúa como su administrador.
  * Lo que se hace aquí queda con el equipo «CLM-NUBE» y llega a los móviles en su próxima sincronización.
  */
 @Injectable()

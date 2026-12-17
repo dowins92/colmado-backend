@@ -154,7 +154,7 @@ export async function listUsers(repo: Repo) {
 
 export async function adminOf(repo: Repo): Promise<Row> {
   const a = (await repo.sql(`SELECT * FROM "app_user" WHERE business_id = $1 AND role = 'ADMIN' AND deleted_at IS NULL ORDER BY created_at LIMIT 1`, [repo.businessId]))[0];
-  if (!a) throw new DomainError('El negocio aún no tiene datos en la nube: sincroniza primero desde la app de la dueña');
+  if (!a) throw new DomainError('El negocio aún no tiene datos en la nube: sincroniza primero desde la app del dueño');
   return a;
 }
 

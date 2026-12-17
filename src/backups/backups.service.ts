@@ -11,7 +11,7 @@ const KEEP_DAYS = Number(process.env.BACKUP_KEEP_DAYS ?? 30);
 const KEEP_MANUAL = 10;
 
 /**
- * Servicio de salva: una copia completa de cada negocio al día (y las que pida la dueña), en el mismo
+ * Servicio de salva: una copia completa de cada negocio al día (y las que pida el dueño), en el mismo
  * formato que viaja entre equipos. Con ella un equipo nuevo o reiniciado recupera el negocio tal como
  * estaba ese día, aunque después se hayan borrado o estropeado datos.
  */

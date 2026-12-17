@@ -12,7 +12,7 @@ export class AuthController {
 
   @Public()
   @Post('register')
-  @ApiOperation({ summary: 'Crear la cuenta de la dueña' })
+  @ApiOperation({ summary: 'Crear la cuenta del dueño' })
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto);
   }

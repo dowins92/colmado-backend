@@ -44,9 +44,9 @@ maybe('reglas de Colmado en la nube', () => {
   }
 
   beforeAll(async () => {
-    // El negocio como llega del móvil de la dueña: moneda, ubicaciones, unidades y la administradora
+    // El negocio como llega del móvil del dueño: moneda, ubicaciones, unidades y el administrador
     await tx(async (repo) => {
-      await new CloudHub(business, 'CLM-NUBE', new RepoSyncStore(repo)).registerDevice('CLM-MOVIL-1', 'Móvil de la dueña');
+      await new CloudHub(business, 'CLM-NUBE', new RepoSyncStore(repo)).registerDevice('CLM-MOVIL-1', 'Móvil del dueño');
       await repo.insert('currency', { code: 'CUP', name: 'Peso cubano', symbol: '$', is_base: 1, active: 1 });
       await repo.insert('location', { id: ids.central, name: 'Almacén central', kind: 'CENTRAL' });
       await repo.insert('location', { id: ids.area, name: 'Mostrador', kind: 'SALES_AREA' });
@@ -54,7 +54,7 @@ maybe('reglas de Colmado en la nube', () => {
       await repo.insert('unit', { id: ids.unit, name: 'Unidad', abbreviation: 'und.', allows_decimals: 0 });
       await repo.insert('unit', { id: ids.kg, name: 'Kilogramo', abbreviation: 'kg', allows_decimals: 1 });
       const salt = admin.PinHasher.newSalt();
-      await repo.insert('app_user', { id: ids.admin, name: 'Dueña', role: 'ADMIN', pin_hash: admin.PinHasher.hash('1234', salt), pin_salt: salt });
+      await repo.insert('app_user', { id: ids.admin, name: 'Dueño', role: 'ADMIN', pin_hash: admin.PinHasher.hash('1234', salt), pin_salt: salt });
       await repo.putSetting('transfer_surcharge_bp', '1000');
     });
   });

@@ -32,7 +32,7 @@ del negocio (AES‑256‑GCM):
 | `join` | Registra el equipo y le entrega la copia completa del negocio. |
 | `sync` | Aplica los cambios del equipo y le devuelve los de la nube en un solo viaje. |
 | `wait` | Espera a que haya cambios nuevos, para que lleguen al momento. |
-| `seed` | El móvil de la dueña sube la copia completa al enlazar el negocio. |
+| `seed` | El móvil del dueño sube la copia completa al enlazar el negocio. |
 | `backups` | Lista las copias guardadas del negocio. |
 | `restore` | Devuelve la copia completa (de una copia guardada o la de ahora) para restaurar un equipo. |
 
@@ -52,7 +52,7 @@ licencias vencidas, las de otro equipo y las alteradas.
 
 - **Copia diaria:** una copia completa de cada negocio al día, si hubo cambios. Se guardan
   `BACKUP_KEEP_DAYS` días.
-- **Copia manual:** las que pida la dueña. Se guardan las últimas 10.
+- **Copia manual:** las que pida el dueño. Se guardan las últimas 10.
 - **Formato:** cada copia es el mismo paquete que viaja entre equipos, comprimido en gzip.
 - **Recuperar un equipo:** un equipo nuevo o reiniciado recupera el negocio tal como estaba ese día con
   `restore`.
@@ -77,12 +77,12 @@ Unidades de las respuestas:
 - cantidades en **milésimas** de su unidad;
 - fechas en **milisegundos** desde 1970.
 
-Desde la web se actúa como la administradora del negocio. Un error de negocio responde `400` con el motivo
+Desde la web se actúa como el administrador del negocio. Un error de negocio responde `400` con el motivo
 en español.
 
 ### Cuenta y negocios
 - `POST /auth/register`, `POST /auth/login`, `GET /auth/me`.
-- `POST /businesses/link`: enlaza un negocio desde la app de la dueña. Recibe el id del negocio, su clave
+- `POST /businesses/link`: enlaza un negocio desde la app del dueño. Recibe el id del negocio, su clave
   de sincronización y el código y la licencia del equipo.
 - `GET /businesses`, `GET /businesses/:id`: negocios de la cuenta y sus equipos.
 
@@ -153,7 +153,7 @@ en español.
 
 ```
 src/
-├── auth/         # Cuentas de las dueñas (correo, contraseña, JWT)
+├── auth/         # Cuentas de las dueños (correo, contraseña, JWT)
 ├── businesses/   # Enlace de negocios con la cuenta
 ├── cloud/        # Endpoints de la web: operar y consultar cada negocio, y la salva
 ├── domain/       # Las reglas de Colmado (inventario, catálogo, almacén, ventas, caja, elaboración…)
@@ -165,7 +165,7 @@ src/
 ```
 
 Modelo de datos (`prisma/schema.prisma`):
-- **Account**: la cuenta de la dueña.
+- **Account**: la cuenta del dueño.
 - **Business**: el negocio, con su clave de sincronización.
 - **Device**: cada equipo, con su licencia y su cursor.
 - **Backup**: las copias guardadas.

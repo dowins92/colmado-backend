@@ -13,7 +13,7 @@ datasource db {
   provider = "postgresql"
 }
 
-/// Cuenta de la dueña para el panel web (correo y contraseña).
+/// Cuenta del dueño para el panel web (correo y contraseña).
 model Account {
   id           String     @id @default(uuid())
   email        String     @unique

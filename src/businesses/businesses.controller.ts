@@ -11,7 +11,7 @@ export class BusinessesController {
   constructor(private readonly businesses: BusinessesService) {}
 
   @Post('link')
-  @ApiOperation({ summary: 'Enlazar un negocio de Colmado con esta cuenta (desde la app de la dueña)' })
+  @ApiOperation({ summary: 'Enlazar un negocio de Colmado con esta cuenta (desde la app del dueño)' })
   link(@Req() req: AuthRequest, @Body() dto: LinkBusinessDto) {
     return this.businesses.link(req.user.id, dto);
   }

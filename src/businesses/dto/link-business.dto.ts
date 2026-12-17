@@ -2,7 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
 /**
- * Lo que manda la app de la dueña para enlazar su negocio con la nube: el id del negocio, su clave
+ * Lo que manda la app del dueño para enlazar su negocio con la nube: el id del negocio, su clave
  * de sincronización (la que calculan todos sus equipos) y el código y la licencia de ese equipo.
  */
 export class LinkBusinessDto {
