@@ -98,6 +98,16 @@ export async function sell(repo: Repo, input: SaleInput, userId: string): Promis
   return { ...posted, totalCents: base + surcharge, surchargeCents: surcharge, changeCents: change };
 }
 
+/** Ventas de un turno de caja (de su apertura a su cierre, aunque pase de un día a otro), con su resumen. */
+export async function salesOfShift(repo: Repo, sessionId: string) {
+  const s = await repo.one('cash_session', sessionId);
+  if (!s) throw new DomainError('La caja no existe');
+  const to = Number(s['closed_at'] ?? nowMillis()) + 1;
+  const list = (await listSales(repo, Number(s['opened_at']), to, String(s['location_id']))).filter((x) => x['cash_session_id'] === sessionId);
+  const returns = (await listReturns(repo, Number(s['opened_at']), to, String(s['location_id']))).filter((x) => x['cash_session_id'] === sessionId && x['status'] === 'CONFIRMED');
+  return { session: s, summary: salesSummary(list), returns, sales: list };
+}
+
 /** Ventas de un período (de un área o de todas), con vendedor, área, líneas y pagos. */
 export async function listSales(repo: Repo, from: number, to: number, locationId?: string | null) {
   const docs = await repo.sql(
@@ -339,7 +349,10 @@ export async function cashSummary(repo: Repo, sessionId: string) {
     if (p[0]) remaining.push({ productId: id, name: p[0]['name'], unit: p[0]['abbreviation'], qtyMilli: qty, priceCents: Number(p[0]['price_cents']), valueCents: Math.trunc((qty * Number(p[0]['price_cents'])) / QTY_ONE) });
   }
   remaining.sort((a, b) => Number(a['qtyMilli'] <= 0) - Number(b['qtyMilli'] <= 0) || String(a['name']).toLowerCase().localeCompare(String(b['name']).toLowerCase()));
-  const expected = Number(s['opening_cents']) + cashSales + cashAbonos - refunds - currencyPaid;
+  // Anticipos al personal pagados con el efectivo de esta caja (personal y nómina, v15)
+  const adv = await repo.sql<{ t: number }>(`SELECT COALESCE(SUM(amount_cents), 0) AS t FROM "staff_advance" WHERE business_id = $1 AND cash_session_id = $2 AND method = 'CASH' AND status <> 'CANCELLED'`, [repo.businessId, sessionId]);
+  const advancesCents = Number(adv[0]?.t ?? 0);
+  const expected = Number(s['opening_cents']) + cashSales + cashAbonos - refunds - currencyPaid - advancesCents;
   const loc = await repo.one('location', String(s['location_id']));
   const name = async (id: unknown) => (id ? String((await repo.one('app_user', String(id)))?.['name'] ?? '') : null);
   return {
@@ -348,7 +361,7 @@ export async function cashSummary(repo: Repo, sessionId: string) {
     cashSalesCents: cashSales, transferCents: sum(sales, (r) => r['method'] === 'TRANSFER'), cardCents: sum(sales, (r) => r['method'] === 'CARD'),
     creditCents: sum(sales, (r) => r['method'] === 'CREDIT'), foreignSalesBaseCents: sum(sales, (r) => r['method'] === 'CASH' && r['currency_code'] != null),
     surchargeCents: sum(sales, () => true, 'surcharge'), refundsCents: refunds, creditRefundsCents: sum(returns, (r) => r['method'] === 'CREDIT'),
-    returnsCount: returns.reduce((t, r) => t + Number(r['documents']), 0), currencyPaidCents: currencyPaid, cashAbonosCents: cashAbonos,
+    returnsCount: returns.reduce((t, r) => t + Number(r['documents']), 0), currencyPaidCents: currencyPaid, advancesCents, cashAbonosCents: cashAbonos,
     otherAbonosCents: sum(abonos, (r) => r['method'] !== 'CASH'),
     foreign: codes.map((code) => {
       const fromSales = sum(sales, (r) => r['method'] === 'CASH' && r['currency_code'] === code, 'amount_currency');

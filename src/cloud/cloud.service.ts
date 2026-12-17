@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
 import { Db, DomainError, Repo } from '../data/db';
 import { BusinessesService } from '../businesses/businesses.service';
 import { adminOf } from '../domain/admin';
@@ -15,7 +16,17 @@ export class CloudService {
   constructor(
     private readonly db: Db,
     private readonly businesses: BusinessesService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /** Un módulo de pago (p. ej. «Personal»): lo tiene si la licencia vigente de algún equipo del negocio lo incluye. */
+  async requireModule(businessId: string, module: string, label: string): Promise<void> {
+    const today = new Date().toISOString().slice(0, 10);
+    const devices = await this.prisma.device.findMany({ where: { businessId } });
+    if (!devices.some((d) => d.modules.includes(module) && (!d.licenseExpires || d.licenseExpires >= today))) {
+      throw new ForbiddenException(`La licencia de este negocio no incluye ${label}`);
+    }
+  }
 
   async run<T>(accountId: string, businessId: string, fn: (repo: Repo, adminId: string) => Promise<T>): Promise<T> {
     const business = await this.businesses.owned(accountId, businessId);

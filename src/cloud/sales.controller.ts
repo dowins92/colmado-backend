@@ -60,6 +60,12 @@ export class SalesController {
     return this.cloud.read(r.user.id, id, (repo) => s.listCashSessions(repo));
   }
 
+  @Get('cash-sessions/:sessionId/sales')
+  @ApiOperation({ summary: 'Ventas de un turno de caja, con su resumen y sus devoluciones' })
+  shiftSales(@Req() r: AuthRequest, @Param('id') id: string, @Param('sessionId') sid: string) {
+    return this.cloud.read(r.user.id, id, (repo) => s.salesOfShift(repo, sid));
+  }
+
   @Get('cash-sessions/:sessionId')
   @ApiOperation({ summary: 'Arqueo del turno' })
   summary(@Req() r: AuthRequest, @Param('id') id: string, @Param('sessionId') sid: string) {

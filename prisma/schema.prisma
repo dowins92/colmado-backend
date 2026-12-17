@@ -676,3 +676,149 @@ model CStock {
   @@id([business_id, product_id, location_id])
   @@map("stock")
 }
+
+// v15: personal y nómina
+model CStaffProfile {
+  business_id String
+  id String
+  user_id String
+  full_name String?
+  id_card String?
+  phone String?
+  job_title String?
+  hired_on String?
+  left_on String?
+  pay_account String?
+  monthly_cents BigInt @default(0)
+  per_shift_cents BigInt @default(0)
+  per_hour_cents BigInt @default(0)
+  commission_bp BigInt @default(0)
+  commission_base String @default("SHIFT_SALES")
+  active BigInt @default(1)
+  notes String?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("staff_profile")
+}
+
+model CStaffAttendance {
+  business_id String
+  id String
+  user_id String
+  location_id String?
+  check_in BigInt
+  check_out BigInt?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("staff_attendance")
+}
+
+model CStaffCharge {
+  business_id String
+  id String
+  user_id String
+  kind String
+  cash_session_id String?
+  document_id String?
+  amount_cents BigInt
+  remaining_cents BigInt
+  description String?
+  status String
+  payroll_id String?
+  created_by String?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("staff_charge")
+}
+
+model CStaffAdvance {
+  business_id String
+  id String
+  user_id String
+  amount_cents BigInt
+  remaining_cents BigInt
+  method String
+  cash_session_id String?
+  notes String?
+  status String
+  payroll_id String?
+  created_by String?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("staff_advance")
+}
+
+model CPayroll {
+  business_id String
+  id String
+  number BigInt
+  period_from BigInt
+  period_to BigInt
+  status String
+  gross_cents BigInt @default(0)
+  deductions_cents BigInt @default(0)
+  net_cents BigInt @default(0)
+  notes String?
+  created_by String?
+  approved_by String?
+  approved_at BigInt?
+  paid_at BigInt?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("payroll")
+}
+
+model CPayrollLine {
+  business_id String
+  id String
+  payroll_id String
+  user_id String
+  shifts BigInt @default(0)
+  hours_milli BigInt @default(0)
+  sales_cents BigInt @default(0)
+  fixed_cents BigInt @default(0)
+  shift_pay_cents BigInt @default(0)
+  hour_pay_cents BigInt @default(0)
+  commission_cents BigInt @default(0)
+  bonus_cents BigInt @default(0)
+  gross_cents BigInt @default(0)
+  legal_cents BigInt @default(0)
+  legal_detail String?
+  advances_cents BigInt @default(0)
+  charges_cents BigInt @default(0)
+  net_cents BigInt @default(0)
+  notes String?
+  created_at BigInt
+  updated_at BigInt
+  origin_device String
+  sync_seq BigInt
+
+  @@id([business_id, id])
+  @@index([business_id, sync_seq])
+  @@map("payroll_line")
+}

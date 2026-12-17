@@ -1,4 +1,4 @@
-// Generado del esquema de Colmado (base de datos v14 de las apps). No editar a mano: si la app cambia
+// Generado del esquema de Colmado (base de datos v15 de las apps). No editar a mano: si la app cambia
 // sus tablas, se regenera junto con prisma/schema.prisma.
 
 export type ColumnType = 'text' | 'int';
@@ -20,7 +20,7 @@ export interface TableMeta {
   columns: ColumnMeta[];
 }
 
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 export const TABLES: TableMeta[] = [
   {
@@ -1778,6 +1778,531 @@ export const TABLES: TableMeta[] = [
         "name": "details",
         "type": "text",
         "notNull": false
+      },
+      {
+        "name": "origin_device",
+        "type": "text",
+        "notNull": true
+      }
+    ]
+  },
+  {
+    "name": "staff_profile",
+    "key": "id",
+    "kind": "LWW",
+    "synced": true,
+    "columns": [
+      {
+        "name": "id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "user_id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "full_name",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "id_card",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "phone",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "job_title",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "hired_on",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "left_on",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "pay_account",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "monthly_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "per_shift_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "per_hour_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "commission_bp",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "commission_base",
+        "type": "text",
+        "notNull": true,
+        "default": "SHIFT_SALES"
+      },
+      {
+        "name": "active",
+        "type": "int",
+        "notNull": true,
+        "default": 1
+      },
+      {
+        "name": "notes",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "created_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "updated_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "origin_device",
+        "type": "text",
+        "notNull": true
+      }
+    ]
+  },
+  {
+    "name": "staff_attendance",
+    "key": "id",
+    "kind": "LWW",
+    "synced": true,
+    "columns": [
+      {
+        "name": "id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "user_id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "location_id",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "check_in",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "check_out",
+        "type": "int",
+        "notNull": false
+      },
+      {
+        "name": "created_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "updated_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "origin_device",
+        "type": "text",
+        "notNull": true
+      }
+    ]
+  },
+  {
+    "name": "staff_charge",
+    "key": "id",
+    "kind": "LWW",
+    "synced": true,
+    "columns": [
+      {
+        "name": "id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "user_id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "kind",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "cash_session_id",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "document_id",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "amount_cents",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "remaining_cents",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "description",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "payroll_id",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "created_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "updated_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "origin_device",
+        "type": "text",
+        "notNull": true
+      }
+    ]
+  },
+  {
+    "name": "staff_advance",
+    "key": "id",
+    "kind": "LWW",
+    "synced": true,
+    "columns": [
+      {
+        "name": "id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "user_id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "amount_cents",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "remaining_cents",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "method",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "cash_session_id",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "notes",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "payroll_id",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "created_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "updated_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "origin_device",
+        "type": "text",
+        "notNull": true
+      }
+    ]
+  },
+  {
+    "name": "payroll",
+    "key": "id",
+    "kind": "LWW",
+    "synced": true,
+    "columns": [
+      {
+        "name": "id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "number",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "period_from",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "period_to",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "gross_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "deductions_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "net_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "notes",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "created_by",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "approved_by",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "approved_at",
+        "type": "int",
+        "notNull": false
+      },
+      {
+        "name": "paid_at",
+        "type": "int",
+        "notNull": false
+      },
+      {
+        "name": "created_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "updated_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "origin_device",
+        "type": "text",
+        "notNull": true
+      }
+    ]
+  },
+  {
+    "name": "payroll_line",
+    "key": "id",
+    "kind": "LWW",
+    "synced": true,
+    "columns": [
+      {
+        "name": "id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "payroll_id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "user_id",
+        "type": "text",
+        "notNull": true
+      },
+      {
+        "name": "shifts",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "hours_milli",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "sales_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "fixed_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "shift_pay_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "hour_pay_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "commission_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "bonus_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "gross_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "legal_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "legal_detail",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "advances_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "charges_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "net_cents",
+        "type": "int",
+        "notNull": true,
+        "default": 0
+      },
+      {
+        "name": "notes",
+        "type": "text",
+        "notNull": false
+      },
+      {
+        "name": "created_at",
+        "type": "int",
+        "notNull": true
+      },
+      {
+        "name": "updated_at",
+        "type": "int",
+        "notNull": true
       },
       {
         "name": "origin_device",

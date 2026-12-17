@@ -16,7 +16,7 @@ export interface TableSpec {
   kind: Kind;
 }
 
-/** Tablas sincronizadas, en orden de dependencias (los padres antes que los hijos). Base de datos v14. */
+/** Tablas sincronizadas, en orden de dependencias (los padres antes que los hijos). Base de datos v15. */
 export const SPECS: TableSpec[] = [
   { name: 'device', key: 'code', kind: Kind.LWW },
   { name: 'setting', key: 'key', kind: Kind.LWW },
@@ -45,6 +45,12 @@ export const SPECS: TableSpec[] = [
   { name: 'customer_payment', key: 'id', kind: Kind.LWW },
   { name: 'stock_count', key: 'id', kind: Kind.LWW },
   { name: 'stock_count_line', key: 'id', kind: Kind.LWW },
+  { name: 'staff_profile', key: 'id', kind: Kind.LWW },
+  { name: 'staff_attendance', key: 'id', kind: Kind.LWW },
+  { name: 'staff_charge', key: 'id', kind: Kind.LWW },
+  { name: 'staff_advance', key: 'id', kind: Kind.LWW },
+  { name: 'payroll', key: 'id', kind: Kind.LWW },
+  { name: 'payroll_line', key: 'id', kind: Kind.LWW },
   { name: 'audit_log', key: 'id', kind: Kind.IMMUTABLE },
 ];
 

@@ -13,6 +13,7 @@ import { cancelDocument, confirmPending } from './inventory';
 import * as production from './production';
 import * as reports from './reports';
 import * as sales from './sales';
+import * as staff from './staff';
 import * as wh from './warehouse';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -279,6 +280,55 @@ maybe('reglas de Colmado en la nube', () => {
       const k = await reports.kardex(repo, rice, ids.central);
       expect(k[0]['balanceMilli']).toBe(5 * U);
       expect((await reports.auditLog(repo, { action: 'CASH_CLOSED' })).length).toBe(1);
+    });
+  });
+
+  it('personal y nómina: responsabilidad material, anticipo de la caja y nómina por turno + porciento', async () => {
+    const seller = await tx(async (repo) => {
+      const u = await admin.createUser(repo, { name: 'Luisa', pin: '5678', role: 'SELLER', locationIds: [ids.area] }, ids.admin);
+      await staff.saveProfile(repo, String(u['id']), { fullName: 'Luisa Pérez', monthlyCents: 0, perShiftCents: 50_000, perHourCents: 0, commissionBp: 300, commissionBase: 'SHIFT_SALES', active: true }, ids.admin);
+      await staff.setDeductions(repo, [{ name: 'Seguridad social', bp: 500 }], ids.admin);
+      return String(u['id']);
+    });
+    const from = Date.now() - 3_600_000;
+    const session = await tx((repo) => sales.openCash(repo, ids.area, 100_000, seller));
+    await tx((repo) => sales.sell(repo, { locationId: ids.area, lines: [{ productId: rice, qtyMilli: 2 * U }], method: 'CASH', cashCents: 40_000 }, seller));
+    // Venta por transferencia sin código ni teléfono: ahora son opcionales
+    await tx((repo) => sales.sell(repo, { locationId: ids.area, lines: [{ productId: rice, qtyMilli: U }], method: 'TRANSFER' }, seller));
+    // Anticipo pagado con el efectivo de la caja: sale del arqueo; no se puede dar más de lo que hay
+    await expect(tx((repo) => staff.addAdvance(repo, seller, 999_999_00, 'CASH', ids.area, null, ids.admin))).rejects.toThrow('no alcanza');
+    await tx((repo) => staff.addAdvance(repo, seller, 10_000, 'CASH', ids.area, 'adelanto', ids.admin));
+    const expected = await tx(async (repo) => {
+      const s = await sales.cashSummary(repo, String(session['id']));
+      expect(s.advancesCents).toBe(10_000);
+      return s.expectedCents;
+    });
+    expect(expected).toBe(100_000 + 40_000 - 10_000);
+    // Faltante de 5 000 al cerrar: responsabilidad material a quien trabajó en el turno
+    const closed = await tx((repo) => staff.closeWithResponsibility(repo, String(session['id']), expected - 5_000, null, null, ids.admin));
+    expect(closed.open).toBe(false);
+    expect(closed.charges).toHaveLength(1);
+    expect(Number(closed.charges[0]['amount_cents'])).toBe(5_000);
+    expect(closed.charges[0]['user_id']).toBe(seller);
+    // Nómina: 1 turno × 500 + 3 % de lo vendido en el turno (400 + 200 sin recargo) − 5 % − anticipo − faltante
+    const draft = await tx(async (repo) => staff.payrollDetail(repo, await staff.createDraft(repo, from, Date.now() + 3_600_000, ids.admin)));
+    const line = draft.lines.find((l: Record<string, unknown>) => l['user_id'] === seller)!;
+    expect(Number(line['shifts'])).toBe(1);
+    expect(Number(line['sales_cents'])).toBe(60_000);
+    expect(Number(line['shift_pay_cents'])).toBe(50_000);
+    expect(Number(line['commission_cents'])).toBe(1_800);
+    expect(Number(line['gross_cents'])).toBe(51_800);
+    expect(Number(line['legal_cents'])).toBe(2_590);
+    expect(Number(line['advances_cents'])).toBe(10_000);
+    expect(Number(line['charges_cents'])).toBe(5_000);
+    expect(Number(line['net_cents'])).toBe(51_800 - 2_590 - 10_000 - 5_000);
+    await tx((repo) => staff.approve(repo, String(draft['id']), ids.admin));
+    await tx(async (repo) => {
+      expect((await staff.charges(repo, { userId: seller, onlyPending: true }))).toHaveLength(0);
+      expect((await staff.advances(repo, { userId: seller }))[0]['status']).toBe('DEDUCTED');
+      expect((await staff.payrollDetail(repo, String(draft['id'])))['status']).toBe('APPROVED');
+      const shift = await sales.salesOfShift(repo, String(session['id']));
+      expect(shift.sales).toHaveLength(2);
     });
   });
 });

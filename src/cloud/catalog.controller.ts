@@ -28,6 +28,12 @@ export class CatalogController {
     return this.cloud.run(r.user.id, id, (repo, admin) => c.createProduct(repo, product(b), admin));
   }
 
+  @Post('products/import')
+  @ApiOperation({ summary: 'Importar productos de un Excel { items: [{ name, category, costCents, priceCents }] }' })
+  importProducts(@Req() r: AuthRequest, @Param('id') id: string, @B() b: Body) {
+    return this.cloud.run(r.user.id, id, (repo, admin) => c.importProducts(repo, b.items ?? [], admin));
+  }
+
   @Put('products/:productId')
   @ApiOperation({ summary: 'Cambiar producto' })
   updateProduct(@Req() r: AuthRequest, @Param('id') id: string, @Param('productId') pid: string, @B() b: Body) {

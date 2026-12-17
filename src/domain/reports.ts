@@ -144,7 +144,8 @@ export async function ipv(repo: Repo, sessionId: string) {
   const area = String(s['location_id']);
   const now = new Map((await repo.sql(`SELECT product_id, qty_milli FROM "stock" WHERE business_id = $1 AND location_id = $2`, [repo.businessId, area])).map((r) => [String(r['product_id']), Number(r['qty_milli'])]));
   const moves = await repo.sql(
-    `SELECT m.product_id, m.qty_delta_milli, m.created_at, d.type FROM "inventory_movement" m JOIN "document" d ON d.business_id = m.business_id AND d.id = m.document_id
+    `SELECT m.product_id, m.qty_delta_milli, m.created_at, d.type, dl.unit_price_cents FROM "inventory_movement" m JOIN "document" d ON d.business_id = m.business_id AND d.id = m.document_id
+     LEFT JOIN "document_line" dl ON dl.business_id = m.business_id AND dl.id = m.document_line_id
      WHERE m.business_id = $1 AND m.location_id = $2 AND m.created_at >= $3`, [repo.businessId, area, s['opened_at']]);
   const end = s['closed_at'] ?? Number.MAX_SAFE_INTEGER;
   const receiving = ['ISSUE', 'TRANSFER', 'RECEIPT', 'PURCHASE', 'UNBUNDLE'];
@@ -160,8 +161,17 @@ export async function ipv(repo: Repo, sessionId: string) {
     const final = opening + turn.reduce((t, m) => t + Number(m['qty_delta_milli']), 0);
     if (opening === 0 && entries === 0 && sales === 0 && final === 0) continue;
     const p = products.get(id);
-    const price = Number(p?.['price_cents'] ?? 0);
-    rows.push({ productId: id, name: p?.['name'] ?? 'Producto', unit: p?.['unit'] ?? '', priceCents: price, openingMilli: opening, entriesMilli: entries, salesMilli: sales, otherMilli: final - (opening + entries - sales), finalMilli: final, totalMilli: opening + entries, amountCents: Math.trunc((sales * price) / QTY_ONE) });
+    const current = Number(p?.['price_cents'] ?? 0);
+    // Ventas (menos devoluciones) agrupadas por el precio al que se cobraron: si el precio cambió en el turno, una línea por precio
+    const byPrice = new Map<number, number>();
+    for (const m of turn.filter((x) => x['type'] === 'SALE' || x['type'] === 'SALE_RETURN')) {
+      const pr = m['unit_price_cents'] != null ? Number(m['unit_price_cents']) : current;
+      byPrice.set(pr, (byPrice.get(pr) ?? 0) - Number(m['qty_delta_milli']));
+    }
+    const prices = [...byPrice.entries()].filter(([, q]) => q !== 0).map(([priceCents, salesMilli]) => ({ priceCents, salesMilli, amountCents: Math.trunc((salesMilli * priceCents) / QTY_ONE) }));
+    const price = prices.length === 1 ? prices[0].priceCents : current;
+    const amountCents = prices.length ? prices.reduce((t, x) => t + x.amountCents, 0) : Math.trunc((sales * price) / QTY_ONE);
+    rows.push({ productId: id, name: p?.['name'] ?? 'Producto', unit: p?.['unit'] ?? '', priceCents: price, openingMilli: opening, entriesMilli: entries, salesMilli: sales, otherMilli: final - (opening + entries - sales), finalMilli: final, totalMilli: opening + entries, prices, priceChanged: prices.length > 1, amountCents });
   }
   rows.sort((a, b) => String(a['name']).toLowerCase().localeCompare(String(b['name']).toLowerCase()));
   const amount = rows.reduce((t, r) => t + r['amountCents'], 0);
@@ -169,6 +179,46 @@ export async function ipv(repo: Repo, sessionId: string) {
     area: summary.location, openedBy: summary.openedBy, openedAt: s['opened_at'], closedBy: summary.closedBy, closedAt: s['closed_at'],
     rows, amountCents: amount, cashSalesCents: summary.salesCents, differenceCents: summary.salesCents - amount,
   };
+}
+
+/**
+ * Lo que salió del área en un turno sin venderse: mermas, consumo, devoluciones a proveedor, envíos a otra
+ * ubicación, ajustes y conteos que restan, cajas desagregadas (ShiftGoods.exits en las apps).
+ */
+export async function shiftExits(repo: Repo, sessionId: string) {
+  const s = await repo.one('cash_session', sessionId);
+  if (!s) return [];
+  const end = s['closed_at'] ?? Number.MAX_SAFE_INTEGER;
+  const moves = await repo.sql(
+    `SELECT m.product_id, m.qty_delta_milli, m.created_at, d.id AS document_id, d.type, d.number, d.origin_device, d.location_to_id, d.reason, d.reason_id, d.notes,
+            d.user_id, u.name AS user_name, p.name AS product_name, un.abbreviation AS unit, r.name AS reason_name, lt.name AS to_name
+     FROM "inventory_movement" m JOIN "document" d ON d.business_id = m.business_id AND d.id = m.document_id
+     LEFT JOIN "app_user" u ON u.business_id = d.business_id AND u.id = d.user_id
+     LEFT JOIN "product" p ON p.business_id = m.business_id AND p.id = m.product_id
+     LEFT JOIN "unit" un ON un.business_id = p.business_id AND un.id = p.unit_id
+     LEFT JOIN "adjustment_reason" r ON r.business_id = d.business_id AND r.id = d.reason_id
+     LEFT JOIN "location" lt ON lt.business_id = d.business_id AND lt.id = d.location_to_id
+     WHERE m.business_id = $1 AND m.location_id = $2 AND m.created_at >= $3 AND m.created_at < $4 AND m.qty_delta_milli < 0
+       AND d.type NOT IN ('SALE', 'SALE_RETURN') ORDER BY m.created_at`,
+    [repo.businessId, s['location_id'], s['opened_at'], end]);
+  const kinds: Record<string, string> = {
+    SHRINKAGE: 'Merma', INTERNAL_USE: 'Consumo interno', SUPPLIER_RETURN: 'Devolución a proveedor', ISSUE: 'Salida a otra área',
+    TRANSFER: 'Transferencia enviada', ADJUSTMENT: 'Ajuste', PHYSICAL_COUNT: 'Conteo físico', UNBUNDLE: 'Cajas desagregadas',
+  };
+  const docs = new Map<string, Row>();
+  for (const m of moves) {
+    let d = docs.get(m['document_id']);
+    if (!d) {
+      const toward = m['type'] === 'ISSUE' || m['type'] === 'TRANSFER' ? `Hacia ${m['to_name'] ?? '—'}` : m['type'] === 'SUPPLIER_RETURN' ? 'Al proveedor' : m['reason_name'] ?? m['reason'] ?? m['notes'] ?? '';
+      d = { documentId: m['document_id'], number: await documentNumber(repo, { type: m['type'], number: m['number'], origin_device: m['origin_device'] }), kind: kinds[m['type']] ?? 'Salida', toward, by: m['user_name'], at: Number(m['created_at']), lines: [] as Row[] };
+      docs.set(m['document_id'], d);
+    }
+    const lines = d['lines'] as Row[];
+    const l = lines.find((x) => x['productId'] === m['product_id']);
+    if (l) l['qtyMilli'] += -Number(m['qty_delta_milli']);
+    else lines.push({ productId: m['product_id'], name: m['product_name'], unit: m['unit'], qtyMilli: -Number(m['qty_delta_milli']) });
+  }
+  return [...docs.values()];
 }
 
 /** Registro de auditoría: quién hizo qué y cuándo (lo más reciente primero). */

@@ -238,6 +238,43 @@ export async function loadMarket(repo: Repo, names: string[], userId: string): P
   return created;
 }
 
+// ---------------------------------------------------------------- Importar desde Excel
+
+export interface ImportItem {
+  name: string;
+  category?: string | null;
+  costCents: number;
+  priceCents: number;
+}
+
+/**
+ * Importa productos leídos de un Excel (Categoría · Descripción · Costo · Precio de venta), como
+ * ProductImport en las apps: cada fila es un producto con su costo y su precio, en su categoría (se crea
+ * si falta) y con la unidad «Unidad», sin existencias. Los nombres repetidos en el Excel ya vienen
+ * numerados; los que ya están en Productos no se repiten. Devuelve cuántos se crearon.
+ */
+export async function importProducts(repo: Repo, items: ImportItem[], userId: string): Promise<{ created: number; skipped: number }> {
+  if (!Array.isArray(items) || !items.length) throw new DomainError('No hay productos para importar');
+  const existing = new Set((await repo.list('product', { deleted_at: null })).map((p) => String(p['name']).trim().toLowerCase()));
+  const unit = await unitIdByName(repo, 'Unidad', userId);
+  const minStock = Number((await repo.setting(SETTINGS.minStock)) ?? 0);
+  let created = 0;
+  let skipped = 0;
+  for (const it of items) {
+    const name = String(it.name ?? '').replace(/\s+/g, ' ').trim();
+    if (!name || existing.has(name.toLowerCase())) { skipped++; continue; }
+    if (!(it.costCents >= 0) || !(it.priceCents >= 0)) throw new DomainError(`Revisa el costo y el precio de «${name}»`);
+    await createProduct(repo, {
+      name, categoryId: it.category?.trim() ? await categoryIdByName(repo, it.category.trim(), userId) : null, unitId: unit, barcode: null,
+      costCents: Math.round(it.costCents), priceCents: Math.round(it.priceCents), minStockMilli: minStock, favorite: false, art: null,
+    }, userId);
+    existing.add(name.toLowerCase());
+    created++;
+  }
+  await repo.audit(userId, 'PRODUCTS_IMPORTED', 'product', null, String(created));
+  return { created, skipped };
+}
+
 // ---------------------------------------------------------------- Margen e historial del costo
 
 export async function margins(repo: Repo) {

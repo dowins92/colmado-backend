@@ -44,6 +44,12 @@ export class ReportsController {
     return this.cloud.read(r.user.id, id, (repo) => rep.alerts(repo, today ?? todayIso()));
   }
 
+  @Get('cash-sessions/:sessionId/exits')
+  @ApiOperation({ summary: 'Salidas del área en el turno sin venderse (mermas, ajustes, envíos…)' })
+  exits(@Req() r: AuthRequest, @Param('id') id: string, @Param('sessionId') sid: string) {
+    return this.cloud.read(r.user.id, id, (repo) => rep.shiftExits(repo, sid));
+  }
+
   @Get('cash-sessions/:sessionId/ipv')
   @ApiOperation({ summary: 'IPV del turno' })
   ipv(@Req() r: AuthRequest, @Param('id') id: string, @Param('sessionId') sid: string) {

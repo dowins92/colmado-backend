@@ -63,11 +63,11 @@ export const TransferProof = {
     return d.length === 8 && (d[0] === '5' || d[0] === '6') ? d : null;
   },
   async check(repo: Repo, code: string | null | undefined, phone: string | null | undefined): Promise<string | null> {
-    if (!code || !code.trim()) return 'Escribe el código de la transferencia que le llegó al cliente';
+    // Opcionales (como en las apps): si se escriben, se comprueban
+    if (phone && phone.trim() && !TransferProof.phone(phone)) return 'El teléfono debe ser un móvil de 8 cifras (5xxxxxxx)';
+    if (!code || !code.trim()) return null;
     const c = TransferProof.code(code);
     if (!c) return 'El código de la transferencia no es válido';
-    if (!phone || !phone.trim()) return 'Escribe el teléfono desde el que se hizo la transferencia';
-    if (!TransferProof.phone(phone)) return 'El teléfono debe ser un móvil de 8 cifras (5xxxxxxx)';
     const used = await repo.sql<{ n: number }>(
       `SELECT (SELECT COUNT(*) FROM "payment" p JOIN "document" d ON d.business_id = p.business_id AND d.id = p.document_id
                 WHERE p.business_id = $1 AND p.method = 'TRANSFER' AND d.status <> 'CANCELLED' AND upper(p.reference) = upper($2))
@@ -78,6 +78,8 @@ export const TransferProof = {
     return null;
   },
 };
+
+const trimOrNullLocal = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
 
 function lineTotal(l: LineInput): number {
   return Math.trunc(((l.unitPriceCents ?? 0) * l.qtyMilli) / QTY_ONE) - (l.discountCents ?? 0);
@@ -184,9 +186,9 @@ export async function postDocument(repo: Repo, input: DocumentInput, pending = f
     const transfer = p.method === 'TRANSFER';
     await repo.insert('payment', {
       id: newId(), document_id: docId, method: p.method, amount_cents: p.amountCents, received_cents: p.receivedCents ?? null,
-      change_cents: p.changeCents ?? null, reference: transfer ? TransferProof.code(p.reference) ?? p.reference ?? null : p.reference ?? null,
+      change_cents: p.changeCents ?? null, reference: transfer ? TransferProof.code(p.reference) ?? trimOrNullLocal(p.reference) : p.reference ?? null,
       created_at: now, currency_code: p.currencyCode ?? null, rate_micro: p.rateMicro ?? null, amount_currency_cents: p.amountCurrencyCents ?? null,
-      surcharge_cents: p.surchargeCents ?? 0, payer_phone: transfer ? TransferProof.phone(p.payerPhone) ?? p.payerPhone ?? null : p.payerPhone ?? null,
+      surcharge_cents: p.surchargeCents ?? 0, payer_phone: transfer ? TransferProof.phone(p.payerPhone) ?? trimOrNullLocal(p.payerPhone) : p.payerPhone ?? null,
     });
   }
   const doc = (await repo.one('document', docId))!;
