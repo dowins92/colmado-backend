@@ -249,3 +249,74 @@ export async function dashboard(repo: Repo, from: number, to: number, todayIso: 
     lastChange: await one(`SELECT COALESCE(MAX(at), 0) AS v FROM "audit_log" WHERE business_id = $1`),
   };
 }
+
+const LABELS: Record<string, string> = {
+  SALE: 'Venta', SALE_RETURN: 'Devolución de venta', PURCHASE: 'Compra a proveedor', RECEIPT: 'Recepción de mercancía',
+  ISSUE: 'Salida a venta o elaboración', INTERNAL_USE: 'Consumo interno', SHRINKAGE: 'Merma / dañado', SUPPLIER_RETURN: 'Devolución a proveedor',
+  TRANSFER: 'Transferencia', ADJUSTMENT: 'Ajuste', PHYSICAL_COUNT: 'Conteo físico', PRODUCTION: 'Producción', UNBUNDLE: 'Desagregación',
+};
+const PAY: Record<string, string> = { CASH: 'Efectivo', TRANSFER: 'Transferencia', CARD: 'Tarjeta', CREDIT: 'Fiado', OTHER: 'Otro' };
+
+/** Productos que se han movido alguna vez en el área (para elegir el del historial). */
+export async function productsOfArea(repo: Repo, locationId: string) {
+  return repo.sql(
+    `SELECT p.id, p.name, u.abbreviation AS unit FROM "product" p LEFT JOIN "unit" u ON u.business_id = p.business_id AND u.id = p.unit_id
+     WHERE p.business_id = $1 AND p.deleted_at IS NULL AND EXISTS (
+       SELECT 1 FROM "inventory_movement" m WHERE m.business_id = p.business_id AND m.product_id = p.id AND m.location_id = $2)
+     ORDER BY lower(p.name)`, [repo.businessId, locationId]);
+}
+
+/**
+ * Historial de un producto en un área entre [from] y [to] (ProductHistoryService en las apps): lo que había
+ * al empezar, lo que llegó, lo vendido, lo devuelto, el resto de salidas y lo que quedó, con cada movimiento
+ * (vendedor, precio, forma de pago). Inicial + Entradas − Vendido + Devuelto ± Otros = Final.
+ */
+export async function productHistory(repo: Repo, productId: string, locationId: string, from: number, to: number) {
+  const p = (await repo.sql(`SELECT p.id, p.name, p.price_cents, u.abbreviation AS unit FROM "product" p LEFT JOIN "unit" u ON u.business_id = p.business_id AND u.id = p.unit_id WHERE p.business_id = $1 AND p.id = $2`, [repo.businessId, productId]))[0];
+  if (!p) return null;
+  const now = Number((await repo.sql(`SELECT qty_milli FROM "stock" WHERE business_id = $1 AND product_id = $2 AND location_id = $3`, [repo.businessId, productId, locationId]))[0]?.['qty_milli'] ?? 0);
+  const since = await repo.sql(
+    `SELECT m.qty_delta_milli, m.created_at, m.user_id, d.id AS document_id, d.type, d.number, d.origin_device, d.status, dl.unit_price_cents, u.name AS user_name
+     FROM "inventory_movement" m JOIN "document" d ON d.business_id = m.business_id AND d.id = m.document_id
+     LEFT JOIN "document_line" dl ON dl.business_id = m.business_id AND dl.id = m.document_line_id
+     LEFT JOIN "app_user" u ON u.business_id = m.business_id AND u.id = m.user_id
+     WHERE m.business_id = $1 AND m.product_id = $2 AND m.location_id = $3 AND m.created_at >= $4
+     ORDER BY m.created_at, m.id`, [repo.businessId, productId, locationId, from]);
+  const inRange = since.filter((m) => Number(m['created_at']) < to);
+  const sum = (l: Row[]) => l.reduce((t, m) => t + Number(m['qty_delta_milli']), 0);
+  const receiving = ['ISSUE', 'TRANSFER', 'RECEIPT', 'PURCHASE', 'UNBUNDLE'];
+  const opening = now - sum(since);
+  const final = opening + sum(inRange);
+  const entries = sum(inRange.filter((m) => Number(m['qty_delta_milli']) > 0 && receiving.includes(m['type'])));
+  const sold = -sum(inRange.filter((m) => m['type'] === 'SALE'));
+  const returned = sum(inRange.filter((m) => m['type'] === 'SALE_RETURN'));
+  const payments = new Map<string, string[]>();
+  for (const id of new Set(inRange.filter((m) => m['type'] === 'SALE').map((m) => String(m['document_id'])))) {
+    const rows = await repo.sql(`SELECT DISTINCT method FROM "payment" WHERE business_id = $1 AND document_id = $2`, [repo.businessId, id]);
+    payments.set(id, rows.map((r) => PAY[String(r['method'])] ?? String(r['method'])));
+  }
+  const numbers = new Map<string, string>();
+  const moves = [];
+  for (const m of inRange) {
+    const docId = String(m['document_id']);
+    if (!numbers.has(docId)) numbers.set(docId, await documentNumber(repo, m));
+    const delta = Number(m['qty_delta_milli']);
+    const isSale = m['type'] === 'SALE';
+    const isReturn = m['type'] === 'SALE_RETURN';
+    const price = m['unit_price_cents'] != null ? Number(m['unit_price_cents']) : isSale ? Number(p['price_cents']) : null;
+    const label = isSale && delta > 0 ? 'Anulación de venta'
+      : m['type'] === 'TRANSFER' ? (delta > 0 ? 'Transferencia recibida' : 'Transferencia enviada')
+      : m['type'] === 'ISSUE' && delta > 0 ? 'Recibido del almacén' : LABELS[m['type']] ?? m['type'];
+    moves.push({
+      at: Number(m['created_at']), documentId: docId, number: numbers.get(docId), type: m['type'], label, user: m['user_name'] ?? '—',
+      deltaMilli: delta, unitPriceCents: isSale || isReturn ? price : null, methods: payments.get(docId) ?? [],
+      cancelled: m['status'] === 'CANCELLED', amountCents: (isSale || isReturn) && price != null ? Math.trunc((-delta * price) / QTY_ONE) : 0,
+    });
+  }
+  return {
+    productId, name: p['name'], unit: p['unit'] ?? '', from, to, openingMilli: opening, entriesMilli: entries, soldMilli: sold, returnedMilli: returned,
+    otherMilli: final - (opening + entries - sold + returned), finalMilli: final, moves,
+    salesCents: moves.reduce((t, m) => t + m.amountCents, 0),
+    salesCount: new Set(moves.filter((m) => m.type === 'SALE' && m.deltaMilli < 0).map((m) => m.documentId)).size,
+  };
+}

@@ -2,6 +2,7 @@ import { Body as B, Controller, Delete, Get, Param, Post, Put, Query, Req } from
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AuthRequest } from '../auth/jwt.strategy';
 import * as p from '../domain/production';
+import { DomainError } from '../data/db';
 import * as rep from '../domain/reports';
 import { CloudService, period, todayIso } from './cloud.service';
 import type { Body } from './cloud.service';
@@ -29,6 +30,17 @@ export class ReportsController {
   @ApiOperation({ summary: 'Kardex { productId, locationId }' })
   kardex(@Req() r: AuthRequest, @Param('id') id: string, @Query() q: Body) {
     return this.cloud.read(r.user.id, id, (repo) => rep.kardex(repo, q.productId, q.locationId, Number(q.limit ?? 200)));
+  }
+
+  @Get('product-history')
+  @ApiOperation({ summary: 'Historial de un producto en un área { productId, locationId, from, to } (sin productId: los productos movidos en el área)' })
+  productHistory(@Req() r: AuthRequest, @Param('id') id: string, @Query() q: Body) {
+    return this.cloud.read(r.user.id, id, async (repo) => {
+      if (!q.productId) return rep.productsOfArea(repo, q.locationId);
+      const h = await rep.productHistory(repo, q.productId, q.locationId, Number(q.from ?? 0), Number(q.to ?? Date.now() + 1));
+      if (!h) throw new DomainError('El producto no existe');
+      return h;
+    });
   }
 
   @Get('reports/period')
